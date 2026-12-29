@@ -1,8 +1,8 @@
 // Edytor strony. Czyta i zapisuje pliki z tresc/ prosto w repozytorium na GitHubie.
+import { e, formatuj, barwy as zmienneBarw, film, cena, CZCIONKI, DOSTEPNOSC } from '../wspolne.mjs?v=1';
 const REPO = { owner: 'RafliXXX', name: 'id3dfix-strona', branch: 'main' };
 const KLUCZ = 'id3dfix-token';
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const e = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const norm = s => String(s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const slug = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'bez-nazwy';
 const tekst = o => JSON.stringify(o, null, 2) + '\n';
@@ -32,23 +32,72 @@ async function api(query, variables) {
   return j.data;
 }
 
+const rozbierz = r => {
+  const plik = n => JSON.parse(r.tresc.entries.find(x => x.name === n).object.text);
+  return { ust: plik('ustawienia.json'), dzialy: plik('dzialy.json').dzialy, strony: plik('strony.json').strony,
+    produkty: (r.produkty?.entries || []).filter(x => x.name.endsWith('.json')).map(x => { const p = { ...JSON.parse(x.object.text), slug: x.name.slice(0, -5) }; p.zdjecia ||= []; return p; }) };
+};
+const TRESC = rev => `tresc:object(expression:"${rev}:tresc"){...on Tree{entries{name object{...on Blob{text}}}}} produkty:object(expression:"${rev}:tresc/produkty"){...on Tree{entries{name object{...on Blob{text}}}}}`;
 async function wczytaj() {
   const d = await api(`query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){
-    ref(qualifiedName:$ref){target{oid}}
-    tresc:object(expression:"${REPO.branch}:tresc"){...on Tree{entries{name object{...on Blob{text}}}}}
-    produkty:object(expression:"${REPO.branch}:tresc/produkty"){...on Tree{entries{name object{...on Blob{text}}}}}
+    ref(qualifiedName:$ref){target{oid}} ${TRESC(REPO.branch)}
     zdjecia:object(expression:"${REPO.branch}:static/zdjecia"){...on Tree{entries{name}}}}}`,
     { owner: REPO.owner, name: REPO.name, ref: `refs/heads/${REPO.branch}` });
-  if (!d.repository?.ref) throw new Blad('Ten klucz nie ma dostępu do repozytorium id3dfix-strona.');
-  const { ref, tresc, produkty: pr, zdjecia } = d.repository;
-  const plikTresci = n => JSON.parse(tresc.entries.find(x => x.name === n).object.text);
-  glowa = ref.target.oid;
-  ust = plikTresci('ustawienia.json'); dzialy = plikTresci('dzialy.json').dzialy; strony = plikTresci('strony.json').strony;
+  const r = d.repository;
+  if (!r?.ref) throw new Blad('Ten klucz nie ma dostępu do repozytorium id3dfix-strona.');
+  ({ ust, dzialy, strony, produkty } = rozbierz(r));
+  glowa = r.ref.target.oid;
   nrStrony = Math.min(nrStrony, strony.length - 1);
-  produkty = (pr?.entries || []).filter(x => x.name.endsWith('.json')).map(x => ({ ...JSON.parse(x.object.text), slug: x.name.slice(0, -5) }));
-  for (const p of produkty) p.zdjecia ||= [];
-  zdjeciaRepo = new Set((zdjecia?.entries || []).map(x => '/zdjecia/' + x.name));
-  zapisane = pliki(); stan = '';
+  zdjeciaRepo = new Set((r.zdjecia?.entries || []).map(x => '/zdjecia/' + x.name));
+  zapisane = pliki(); stan = ''; odNowa();
+}
+
+/* ---------- Cofanie i ponawianie ---------- */
+let wstecz = [], naprzod = [], migawka = '', zegar;
+const zrzut = () => JSON.stringify({ ust, dzialy, strony, produkty });
+function odNowa() { clearTimeout(zegar); wstecz = []; naprzod = []; migawka = zrzut(); }
+function zapamietaj() {
+  clearTimeout(zegar);
+  const t = zrzut(); if (t === migawka) return;
+  wstecz.push(migawka); if (wstecz.length > 60) wstecz.shift();
+  naprzod = []; migawka = t;
+}
+function skok(z, na) {
+  zapamietaj(); if (!z.length) return;
+  na.push(migawka); migawka = z.pop();
+  ({ ust, dzialy, strony, produkty } = JSON.parse(migawka));
+  nrStrony = Math.min(nrStrony, strony.length - 1);
+  if (stan !== 'budowa') stan = '';
+  rysuj(); pasek();
+}
+
+/* ---------- Wcześniejsze wersje ---------- */
+async function historia() {
+  P = null;
+  okno.innerHTML = '<div class="gora"><h2 id="okno-tytul">Wcześniejsze wersje</h2><button class="btn" data-okno="zamknij">Zamknij</button></div><div class="tresc"><p>Wczytuję…</p></div>';
+  okno.showModal();
+  try {
+    const d = await api('query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){target{...on Commit{history(first:40,path:"tresc"){nodes{oid committedDate messageHeadline}}}}}}}', { owner: REPO.owner, name: REPO.name, ref: `refs/heads/${REPO.branch}` });
+    const l = d.repository.ref.target.history.nodes;
+    $('.tresc', okno).innerHTML = `<p>Wybrana wersja wczyta się do edytora. Strona zmieni się dopiero, gdy klikniesz „Opublikuj na stronie”.</p><ul class="wiersze">${l.map((c, i) => `<li><div class="rzad" style="margin:0;justify-content:space-between"><span><strong>${e(new Date(c.committedDate).toLocaleString('pl', { dateStyle: 'long', timeStyle: 'short' }))}</strong><br>${e(c.messageHeadline)}</span>${i ? `<button class="btn maly" data-wersja="${e(c.oid)}">Wczytaj</button>` : '<span>Obecna wersja</span>'}</div></li>`).join('')}</ul>`;
+  } catch (b) { $('.tresc', okno).innerHTML = `<p class="blad">${e(b.message)}</p>`; }
+}
+async function wczytajWersje(oid) {
+  const kosz = $('.tresc', okno); kosz.inert = true;
+  try {
+    const d = await api(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${TRESC(oid)}}}`, { owner: REPO.owner, name: REPO.name });
+    const r = d.repository;
+    if (!r.tresc?.entries.some(x => x.name === 'strony.json')) throw new Blad('Ta wersja jest starsza niż obecny układ strony i nie da się jej wczytać.');
+    const w = rozbierz(r), brak = [...uzyte(new Map([['', JSON.stringify(w)]]))].filter(x => !zdjeciaRepo.has(x) && !nowe.has(x));
+    // Zdjęcia usunięte od tamtej pory wracają z historii repozytorium.
+    await Promise.all(brak.map(async x => {
+      const o = await fetch(`https://raw.githubusercontent.com/${REPO.owner}/${REPO.name}/${oid}/static${encodeURI(x)}`);
+      if (!o.ok) throw new Blad('Nie udało się pobrać zdjęć z tej wersji. Spróbuj ponownie za chwilę.');
+      const blob = await o.blob(); nowe.set(x, { blob, url: URL.createObjectURL(blob) });
+    }));
+    ({ ust, dzialy, strony, produkty } = w); nrStrony = 0;
+    okno.close(); rysuj(); zmiana();
+  } catch (b) { kosz.inert = false; alert(b.message); }
 }
 
 function pliki() {
@@ -64,6 +113,7 @@ const uzyte = m => new Set([...m.values()].join('\n').match(/\/zdjecia\/[^"\\]+/
 const b64 = blob => new Promise((ok, zle) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = zle; r.readAsDataURL(blob); });
 
 async function opublikuj() {
+  zapamietaj();
   const { teraz, zmienione, usuniete } = roznice();
   stan = 'zapis'; zlyKlucz = false; pasek();
   widok.inert = true;
@@ -76,7 +126,7 @@ async function opublikuj() {
       branch: { repositoryNameWithOwner: `${REPO.owner}/${REPO.name}`, branchName: REPO.branch }, expectedHeadOid: glowa,
       message: { headline: `Edycja strony (${zmienione.length + usuniete.length})` },
       fileChanges: { additions, deletions: [...usuniete, ...zbedne.map(z => 'static' + z)].map(path => ({ path })) } } });
-    glowa = d.createCommitOnBranch.commit.oid; zapisane = teraz;
+    glowa = d.createCommitOnBranch.commit.oid; zapisane = teraz; odNowa();
     for (const z of potrzebne) if (nowe.has(z)) zdjeciaRepo.add(z);
     for (const z of zbedne) zdjeciaRepo.delete(z);
     stan = 'budowa'; czekaj(glowa);
@@ -96,11 +146,11 @@ async function czekaj(oid) {
 function pasek() {
   const { zmienione, usuniete } = roznice(), n = zmienione.length + usuniete.length;
   const inne = { zapis: 'Zapisuję zmiany…', budowa: 'Zapisane. Strona odświeża się, to potrwa około minuty…', gotowe: 'Gotowe. Zmiany są widoczne na stronie.' };
-  dol.hidden = !n && !stan;
-  const info = inne[stan] && (!n || stan === 'zapis') ? inne[stan] : stan && !inne[stan] ? stan : `Niezapisane zmiany: ${n}`;
-  dol.innerHTML = `<span>${e(info)}</span><div class="rzad" style="margin:0">${stan === 'gotowe' && !n ? '<a class="btn glowny" href="../" target="_blank">Zobacz stronę</a>' : ''}${zlyKlucz ? '<button class="btn" data-akcja="klucz">Zmień klucz</button>' : ''}${n && stan !== 'zapis' ? '<button class="btn" data-akcja="odrzuc">Odrzuć zmiany</button><button class="btn glowny" data-akcja="publikuj">Opublikuj na stronie</button>' : ''}</div>`;
+  dol.hidden = !n && !stan && !wstecz.length && !naprzod.length;
+  const info = inne[stan] && (!n || stan === 'zapis') ? inne[stan] : stan && !inne[stan] ? stan : n ? `Niezapisane zmiany: ${n}` : 'Brak niezapisanych zmian';
+  dol.innerHTML = `<span>${e(info)}</span><div class="rzad" style="margin:0">${stan !== 'zapis' && (wstecz.length || naprzod.length || n) ? `<button class="btn" data-akcja="cofnij" title="Ctrl+Z"${wstecz.length || zrzut() !== migawka ? '' : ' disabled'}>↶ Cofnij</button><button class="btn" data-akcja="ponow" title="Ctrl+Y"${naprzod.length ? '' : ' disabled'}>↷ Ponów</button>` : ''}${stan === 'gotowe' && !n ? '<a class="btn glowny" href="../" target="_blank">Zobacz stronę</a>' : ''}${zlyKlucz ? '<button class="btn" data-akcja="klucz">Zmień klucz</button>' : ''}${n && stan !== 'zapis' ? '<button class="btn" data-akcja="odrzuc">Odrzuć zmiany</button><button class="btn glowny" data-akcja="publikuj">Opublikuj na stronie</button>' : ''}</div>`;
 }
-const zmiana = () => { if (stan !== 'budowa' && stan !== 'zapis') stan = ''; pasek(); };
+const zmiana = () => { if (stan !== 'budowa' && stan !== 'zapis') stan = ''; clearTimeout(zegar); zegar = setTimeout(() => { if (P) return; zapamietaj(); pasek(); }, 500); pasek(); };
 
 /* ---------- Zdjęcia ---------- */
 const src = z => nowe.get(z)?.url || '..' + encodeURI(z);
@@ -134,7 +184,64 @@ async function podmien(nazwa, ustaw) {
 
 /* ---------- Widoki ---------- */
 const kolejno = (a, b) => (a.kolejnosc ?? 0) - (b.kolejnosc ?? 0) || a.nazwa.localeCompare(b.nazwa, 'pl');
-const pole = (sciezka, pusty, tag = 'p', wiele = false) => `<${tag} contenteditable="plaintext-only" role="textbox" aria-label="${e(pusty)}" data-pole="${sciezka}" data-pusty="${e(pusty)}"${wiele ? ' data-wiele style="white-space:pre-wrap"' : ''}>${e(wez(sciezka))}</${tag}>`;
+// Pola dłuższe (wiele) mają formatowanie: pogrubienie, kursywę, linki i listy.
+const linkEd = a => e(a);
+const pole = (sciezka, pusty, tag = 'p', wiele = false) => wiele
+  ? `<div class="bogate" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${e(pusty)}" data-pole="${sciezka}" data-pusty="${e(pusty)}" data-wiele>${formatuj(wez(sciezka), linkEd)}</div>`
+  : `<${tag} contenteditable="plaintext-only" role="textbox" aria-label="${e(pusty)}" data-pole="${sciezka}" data-pusty="${e(pusty)}">${e(wez(sciezka))}</${tag}>`;
+// Z tego, co widać w polu, z powrotem na prosty zapis (patrz formatuj w wspolne.mjs).
+function odczytaj(el) {
+  const obejmij = (t, a, b = a) => t.split('\n').map(l => l.trim() ? l.replace(/^(\s*)(.*?)(\s*)$/, (_, x, y, k) => x + a + y + b + k) : l).join('\n');
+  const w = (n, lista) => {
+    if (n.nodeType === 3) return n.data.replace(/\u00a0/g, ' ');
+    if (n.nodeType !== 1) return '';
+    const t = [...n.childNodes].map(x => w(x)).join(''), k = n.tagName;
+    if (k === 'BR') return '\n';
+    if (k === 'B' || k === 'STRONG') return obejmij(t, '**');
+    if (k === 'I' || k === 'EM') return obejmij(t, '*');
+    if (k === 'A' && n.getAttribute('href')) return obejmij(t, '[', `](${n.getAttribute('href')})`);
+    if (k === 'LI') return `\n- ${t.replace(/\n+/g, ' ').trim()}\n`;
+    return /^(P|DIV|UL|OL|H\d|BLOCKQUOTE)$/.test(k) ? `\n${t}\n` : t;
+  };
+  return [...el.childNodes].map(x => w(x)).join('').split('\n').map(l => l.trim()).filter(l => l && l !== '-').join('\n');
+}
+const format = document.createElement('div');
+format.id = 'format'; format.hidden = true; format.setAttribute('role', 'toolbar'); format.setAttribute('aria-label', 'Formatowanie tekstu');
+format.innerHTML = '<button type="button" data-f="bold" title="Pogrubienie (Ctrl+B)" aria-label="Pogrubienie"><b>B</b></button><button type="button" data-f="italic" title="Kursywa (Ctrl+I)" aria-label="Kursywa"><i>I</i></button><button type="button" data-f="insertUnorderedList">Lista</button><button type="button" data-f="link">Link</button><button type="button" data-f="removeFormat">Wyczyść</button>';
+document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false);
+let bogate = null;
+function ustawFormat() {
+  if (!bogate) return;
+  const r = bogate.getBoundingClientRect(), h = format.offsetHeight || 48;
+  format.style.left = Math.max(8, Math.min(r.left, innerWidth - format.offsetWidth - 8)) + 'px';
+  format.style.top = (r.top > h + 14 ? r.top - h - 10 : Math.min(r.bottom + 10, innerHeight - h - 8)) + 'px';
+}
+document.addEventListener('focusin', ev => {
+  const t = ev.target.closest?.('.bogate'); if (format.contains(ev.target)) return;
+  bogate = t || null; format.hidden = !t;
+  if (t) { (okno.open ? okno : document.body).append(format); ustawFormat(); }
+});
+addEventListener('scroll', ustawFormat, { capture: true, passive: true }); addEventListener('resize', ustawFormat);
+format.addEventListener('mousedown', ev => ev.preventDefault());
+format.addEventListener('click', ev => {
+  ev.stopPropagation();
+  const f = ev.target.closest('button')?.dataset.f; if (!f || !bogate) return;
+  if (f !== 'link') { document.execCommand(f); if (f === 'removeFormat') document.execCommand('unlink'); }
+  else {
+    const sel = getSelection(); if (!sel.rangeCount) return;
+    const zakres = sel.getRangeAt(0).cloneRange(), obecny = sel.anchorNode?.parentElement?.closest('a')?.getAttribute('href') || '';
+    if (sel.isCollapsed && !obecny) return alert('Najpierw zaznacz tekst, który ma być linkiem.');
+    const v = prompt('Adres linku (puste pole usuwa link):', obecny); if (v === null) return;
+    const a = /^(\/|mailto:)/.test(v.trim()) ? v.trim() : /^[^\s/@]+@[^\s/@]+$/.test(v.trim()) ? 'mailto:' + v.trim() : adres(v);
+    if (a === null) return alert('To nie wygląda na poprawny adres.');
+    bogate.focus(); sel.removeAllRanges(); sel.addRange(zakres);
+    if (sel.isCollapsed) { const el = sel.anchorNode.parentElement.closest('a'); if (a) el.setAttribute('href', a); else el.replaceWith(...el.childNodes); }
+    else document.execCommand(a ? 'createLink' : 'unlink', false, a.replace(/\)/g, '%29').replace(/\s/g, '%20'));
+  }
+  bogate.dispatchEvent(new Event('input', { bubbles: true }));
+});
+document.addEventListener('paste', ev => { if (ev.target.closest?.('.bogate')) { ev.preventDefault(); document.execCommand('insertText', false, ev.clipboardData.getData('text/plain')); } });
+document.addEventListener('click', ev => { if (ev.target.closest?.('.bogate a')) ev.preventDefault(); });
 const korzen = () => ({ ust, dzialy, strony });
 const wez = s => s.split('.').reduce((o, k) => o?.[k], korzen()) ?? '';
 function wstaw(s, v) { const k = s.split('.'), o = k.slice(0, -1).reduce((x, y) => x[y], korzen()); o[k.at(-1)] = v; }
@@ -161,7 +268,7 @@ function lista() {
   $('#lista').innerHTML = `<li><button class="dodaj" data-akcja="nowy"><b aria-hidden="true">+</b>Dodaj produkt</button></li>` + l.slice(0, limit).map(p => {
     const brak = [!p.zdjecia.length && 'zdjęcia', !p.olx && !p.allegro && 'linku do oferty'].filter(Boolean);
     const zm = zapisane.get(`tresc/produkty/${p.slug}.json`) !== tekst((({ slug: _, ...r }) => r)(p));
-    return `<li class="karta"><button class="foto" data-produkt="${e(p.slug)}">${zm ? '<b class="znak">Zmieniony</b>' : ''}${img(p.zdjecia[0], 'width="400" height="300"')}<h3>${e(p.nazwa)}</h3><p>${e(nd(p.dzial))}${brak.length ? `<br>Brakuje ${brak.join(' i ')}` : ''}</p></button></li>`;
+    return `<li class="karta"><button class="foto" data-produkt="${e(p.slug)}">${zm ? '<b class="znak">Zmieniony</b>' : ''}${img(p.zdjecia[0], 'width="400" height="300"')}<h3>${e(p.nazwa)}</h3><p>${e(nd(p.dzial))}${p.ukryty ? '<br><strong>Ukryty na stronie</strong>' : ''}${cena(p.cena) ? `<br>${cena(p.cena)}` : ''}${brak.length ? `<br>Brakuje ${brak.join(' i ')}` : ''}</p></button></li>`;
   }).join('');
   $('#wiecej').hidden = l.length <= limit;
 }
@@ -187,6 +294,10 @@ const TYPY = {
   tekst: ['Tekst ze zdjęciem', 'Tytuł, treść, przyciski, zdjęcie obok', () => ({ typ: 'tekst', tytul: 'Nowy tytuł', tekst: '', zdjecie: '', kolor: false, przyciski: [] })],
   karty: ['Karty', 'Kilka zdjęć z podpisami, np. projekty lub realizacje', () => ({ typ: 'karty', tytul: 'Nowy tytuł', karty: [{ nazwa: 'Nowa karta', opis: '', zdjecie: '', link: '' }] })],
   produkty: ['Wybrane produkty', 'Pierwsze produkty z katalogu lub działu', () => ({ typ: 'produkty', tytul: 'Polecane produkty', dzial: '', ile: 4 })],
+  galeria: ['Galeria zdjęć', 'Siatka zdjęć, które powiększają się po kliknięciu', () => ({ typ: 'galeria', tytul: 'Galeria', zdjecia: [] })],
+  film: ['Film z YouTube', 'Wklejasz adres filmu, a on gra na stronie', () => ({ typ: 'film', tytul: 'Film', tekst: '', adres: '' })],
+  pytania: ['Pytania i odpowiedzi', 'Rozwijana lista, np. o wysyłkę i zamówienia', () => ({ typ: 'pytania', tytul: 'Pytania i odpowiedzi', pytania: [{ pytanie: 'Nowe pytanie', odpowiedz: '' }] })],
+  opinie: ['Opinie klientów', 'Cytaty, które wpisujesz na podstawie prawdziwych opinii', () => ({ typ: 'opinie', tytul: 'Opinie klientów', opinie: [{ tresc: '', autor: '' }] })],
   dzialy: ['Lista działów', 'Kafelki wszystkich działów', () => ({ typ: 'dzialy', tytul: 'Działy' })],
   kontakt: ['Ramka kontaktowa', 'Zachęta do napisania maila', () => ({ typ: 'kontakt' })],
 };
@@ -197,6 +308,10 @@ const SEKCJE = {
   karty: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł (może być pusty)', 'h2')}<ul class="projekty" style="margin-top:24px">${b.karty.map((k, i) => `<li>${foto(`${s}.karty.${i}.zdjecie`)}${pole(`${s}.karty.${i}.nazwa`, 'Nazwa', 'h3')}${pole(`${s}.karty.${i}.opis`, 'Opis', 'p', true)}${link(`${s}.karty.${i}.link`)}<div class="rzad">${przesun(`${s}.karty`, i, b.karty.length, k.nazwa)}${usun(`${s}.karty.${i}`)}</div></li>`).join('')}<li><button class="dodaj" data-dodaj="${s}.karty|karta"><b aria-hidden="true">+</b>Dodaj kartę</button></li></ul></section>`,
   produkty: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<div class="rzad" style="margin:16px 0"><label class="link"><span>Skąd</span><select data-wybor="${s}.dzial"><option value="">Cały katalog</option>${dzialy.map(d => `<option value="${e(d.id)}"${d.id === b.dzial ? ' selected' : ''}>${e(d.nazwa)}</option>`).join('')}</select></label><label class="link"><span>Ile</span><select data-wybor="${s}.ile" data-liczba>${[4, 8, 12, 16].map(n => `<option${n === +b.ile ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><ul class="siatka">${[...produkty].sort(kolejno).filter(p => !b.dzial || p.dzial === b.dzial).slice(0, b.ile).map(p => `<li class="karta">${img(p.zdjecia[0])}<h3>${e(p.nazwa)}</h3></li>`).join('')}</ul></section>`,
   dzialy: s => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<div style="margin-top:24px">${kafleDzialow()}</div></section>`,
+  galeria: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł (może być pusty)', 'h2')}<ul class="fotki" style="margin-top:24px">${b.zdjecia.map((x, i) => `<li>${foto(`${s}.zdjecia.${i}.zdjecie`)}${pole(`${s}.zdjecia.${i}.podpis`, 'Podpis (opcjonalnie)')}<div class="rzad">${przesun(`${s}.zdjecia`, i, b.zdjecia.length, 'zdjęcie')}${usun(`${s}.zdjecia.${i}`)}</div></li>`).join('')}<li><button class="dodaj" data-wielefoto="${s}.zdjecia"><b aria-hidden="true">+</b>Dodaj zdjęcia</button></li></ul></section>`,
+  film: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł (może być pusty)', 'h2')}${pole(s + '.tekst', 'Opis (opcjonalnie)', 'p', true)}<div style="max-width:640px">${wejscie(s + '.adres', 'Adres filmu na YouTube')}<p class="${film(b.adres) ? '' : 'blad'}" data-film>${film(b.adres) ? 'Film rozpoznany.' : 'Wklej adres filmu. Bez niego sekcja nie pojawi się na stronie.'}</p></div></section>`,
+  pytania: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<ul class="wiersze">${b.pytania.map((x, i) => `<li>${pole(`${s}.pytania.${i}.pytanie`, 'Pytanie', 'h3')}${pole(`${s}.pytania.${i}.odpowiedz`, 'Odpowiedź', 'p', true)}<div class="rzad">${przesun(`${s}.pytania`, i, b.pytania.length, x.pytanie, ['↑', '↓'])}${usun(`${s}.pytania.${i}`)}</div></li>`).join('')}</ul><button class="btn maly" data-dodaj="${s}.pytania|pytanie">+ Dodaj pytanie</button></section>`,
+  opinie: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<ul class="opinie" style="margin:24px 0">${b.opinie.map((x, i) => `<li>${pole(`${s}.opinie.${i}.tresc`, 'Treść opinii', 'p', true)}${pole(`${s}.opinie.${i}.autor`, 'Kto napisał')}<div class="rzad">${przesun(`${s}.opinie`, i, b.opinie.length, 'opinia')}${usun(`${s}.opinie.${i}`)}</div></li>`).join('')}</ul><button class="btn maly" data-dodaj="${s}.opinie|opinia">+ Dodaj opinię</button></section>`,
   kontakt: () => ramka(),
 };
 function wStrony() {
@@ -204,7 +319,7 @@ function wStrony() {
   widok.innerHTML = `<div class="blok" style="padding-block:22px"><div class="chipy" role="group" aria-label="Podstrona" style="margin:0">${strony.map((x, i) => `<button data-strona="${i}" aria-pressed="${i === nrStrony}">${e(x.nazwa)}</button>`).join('')}<button data-akcja="nowa-strona">+ Dodaj stronę</button></div>
 <p class="wsk">Kliknij tekst w przerywanej ramce i pisz. Każdą sekcję możesz przesunąć lub usunąć jej paskiem, a nową dodasz przyciskiem „Dodaj sekcję”.</p>
 ${st.id ? `<div class="rzad"><button class="btn maly" data-akcja="nazwa-strony">Zmień nazwę strony</button><button class="btn maly zle" data-akcja="usun-strone">Usuń stronę „${e(st.nazwa)}”</button></div>` : ''}</div>
-${wstawka(0)}${st.bloki.map((b, i) => `<div class="sekcja"><div class="sterowanie"><strong>${TYPY[b.typ]?.[0] || 'Sekcja'}</strong><div class="rzad" style="margin:0">${przesun(s + '.bloki', i, st.bloki.length, 'sekcja ' + (TYPY[b.typ]?.[0] || ''), ['↑', '↓'])}${usun(`${s}.bloki.${i}`)}</div></div>${SEKCJE[b.typ]?.(`${s}.bloki.${i}`, b) || ''}</div>${wstawka(i + 1)}`).join('')}`;
+${wstawka(0)}${st.bloki.map((b, i) => `<div class="sekcja"><div class="sterowanie"><strong>${TYPY[b.typ]?.[0] || 'Sekcja'}</strong><div class="rzad" style="margin:0">${przesun(s + '.bloki', i, st.bloki.length, 'sekcja ' + (TYPY[b.typ]?.[0] || ''), ['↑', '↓'])}<button class="btn maly" data-duplikuj="${s}.bloki.${i}">Powiel</button>${usun(`${s}.bloki.${i}`)}</div></div>${SEKCJE[b.typ]?.(`${s}.bloki.${i}`, b) || ''}</div>${wstawka(i + 1)}`).join('')}`;
 }
 const wstawka = i => `<div class="wstawka"><button class="btn maly" data-sekcja="${i}">+ Dodaj sekcję</button></div>`;
 function wyborSekcji(i) {
@@ -215,7 +330,7 @@ function wyborSekcji(i) {
 
 function wMenu() {
   widok.innerHTML = `<section class="blok"><h1>Menu i wiadomości</h1><p class="wsk" style="margin:0 0 36px">To, co tu ustawisz, widać u góry i na dole każdej strony.</p>
-<h2>Wiadomości na pasku</h2><p>Kolorowy pasek na samej górze. Może być ich kilka albo żadna.</p><ul class="wiersze">${ust.wiadomosci.map((w, i, l) => `<li><div class="pasek">${pole(`ust.wiadomosci.${i}.tekst`, 'Treść wiadomości', 'span')}${w.link ? pole(`ust.wiadomosci.${i}.przycisk`, 'Tekst linku', 'strong') : ''}</div><div class="rzad">${link(`ust.wiadomosci.${i}.link`)}${ptaszek(`ust.wiadomosci.${i}.widoczna`, 'Widoczna')}${przesun('ust.wiadomosci', i, l.length, w.tekst, ['↑', '↓'])}${usun(`ust.wiadomosci.${i}`)}</div></li>`).join('')}</ul><button class="btn" data-dodaj="ust.wiadomosci|wiadomosc">+ Dodaj wiadomość</button>
+<h2>Wiadomości na pasku</h2><p>Kolorowy pasek na samej górze. Może być ich kilka albo żadna. Daty są opcjonalne: wiadomość sama pojawi się i zniknie.</p><ul class="wiersze">${ust.wiadomosci.map((w, i, l) => `<li><div class="pasek">${pole(`ust.wiadomosci.${i}.tekst`, 'Treść wiadomości', 'span')}${w.link ? pole(`ust.wiadomosci.${i}.przycisk`, 'Tekst linku', 'strong') : ''}</div><div class="rzad">${link(`ust.wiadomosci.${i}.link`)}${ptaszek(`ust.wiadomosci.${i}.widoczna`, 'Widoczna')}<label class="link"><span>Od</span><input type="date" data-wejscie="ust.wiadomosci.${i}.od" value="${e(w.od)}"></label><label class="link"><span>do</span><input type="date" data-wejscie="ust.wiadomosci.${i}.do" value="${e(w.do)}"></label>${przesun('ust.wiadomosci', i, l.length, w.tekst, ['↑', '↓'])}${usun(`ust.wiadomosci.${i}`)}</div></li>`).join('')}</ul><button class="btn" data-dodaj="ust.wiadomosci|wiadomosc">+ Dodaj wiadomość</button>
 <h2 style="margin-top:56px">Zakładki menu</h2><p>Usunięcie zakładki nie kasuje strony, do której prowadzi. Strony usuwa się w części „Strony”.</p>${wiersze('ust.menu', 'Nazwa zakładki')}<button class="btn" data-dodaj="ust.menu|zakladka">+ Dodaj zakładkę</button>
 <h2 style="margin-top:56px">Linki w stopce</h2><p>Na przykład profile w mediach społecznościowych.</p>${wiersze('ust.stopka_linki', 'Nazwa linku')}<button class="btn" data-dodaj="ust.stopka_linki|zakladka">+ Dodaj link</button></section>`;
 }
@@ -225,16 +340,15 @@ function wUstawienia() {
   const k = (s, n) => `<label class="pole"><span>${n}</span><input type="color" data-wejscie="${s}" value="${e(wez(s))}"></label>`;
   widok.innerHTML = `<section class="blok"><h1>Ustawienia</h1><div class="ustawienia">
 <div><h2>Wygląd</h2><div class="pole"><span>Logo</span><div class="logopole"><img src="${ust.logo ? e(src(ust.logo)) : '../logo.webp'}" data-z="${e(ust.logo)}" alt="Obecne logo"></div><small>Najlepiej plik PNG z przezroczystym tłem, bo logo stoi na ciemnym pasku.</small><div class="rzad" style="margin:0"><button class="btn maly" data-foto="ust.logo">Zmień logo</button>${ust.logo ? '<button class="btn maly" data-bezfoto="ust.logo">Przywróć pierwotne</button>' : ''}</div></div>
+<label class="pole"><span>Krój pisma</span><select data-wybor="ust.czcionka">${Object.entries(CZCIONKI).map(([k, [n]]) => `<option value="${k}"${k === (ust.czcionka || 'barlow') ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+<label class="pole"><span>Tryb na start</span><select data-wybor="ust.tryb">${[['auto', 'Taki jak w urządzeniu gościa'], ['light', 'Jasny'], ['dark', 'Ciemny']].map(([k, n]) => `<option value="${k}"${k === (ust.tryb || 'auto') ? ' selected' : ''}>${n}</option>`).join('')}</select><small>Gość może go zmienić ikoną księżyca lub słońca w menu.</small></label>
+<label class="ptaszek"><input type="checkbox" data-ptaszek="ust.przelacznik"${ust.przelacznik === false ? '' : ' checked'}> Pokaż ikonę zmiany trybu</label>
 ${k('ust.kolor_glowny', 'Kolor główny')}${k('ust.kolor_tla', 'Kolor paska i ramek')}<div class="rzad"><button class="btn maly" data-akcja="kolory">Przywróć pierwotne kolory</button></div></div>
 <div><h2>Kontakt i Google</h2>${wejscie('ust.email', 'E-mail')}${wejscie('ust.nazwa', 'Nazwa strony', 'Widoczna w stopce, na karcie przeglądarki i w Google.')}${wejscie('ust.opis', 'Opis w wynikach Google')}${wejscie('ust.stopka_tekst', 'Dodatkowy tekst w stopce', 'Np. miejscowość albo godziny kontaktu.')}</div>
-<div><h2>Teksty w katalogu</h2>${wejscie('ust.katalog_tytul', 'Tytuł katalogu')}${wejscie('ust.oferta_tekst', 'Tekst na stronie produktu')}${wejscie('ust.oferta_przycisk', 'Przycisk maila na stronie produktu', 'Puste pole ukrywa przycisk.')}<h2 style="margin-top:44px">Dostęp</h2><div class="rzad"><button class="btn maly" data-akcja="klucz">Zmień klucz lub wyloguj</button></div></div></div>
+<div><h2>Teksty w katalogu</h2>${wejscie('ust.katalog_tytul', 'Tytuł katalogu')}${wejscie('ust.oferta_tekst', 'Tekst na stronie produktu')}${wejscie('ust.oferta_przycisk', 'Przycisk maila na stronie produktu', 'Puste pole ukrywa przycisk.')}<h2 style="margin-top:44px">Wcześniejsze wersje</h2><p>Każda publikacja zostaje w historii. Możesz wrócić do dowolnej z nich.</p><div class="rzad"><button class="btn maly" data-akcja="historia">Pokaż wersje</button></div><h2 style="margin-top:44px">Dostęp</h2><div class="rzad"><button class="btn maly" data-akcja="klucz">Zmień klucz lub wyloguj</button></div></div></div>
 <h2 style="margin:56px 0 0">Ramka kontaktowa</h2><p>Stoi pod katalogiem i działami. Wyczyść oba teksty, żeby ją ukryć.</p></section>${ramka()}`;
 }
-function barwy() {
-  const jasny = k => { const [r, g, b] = [1, 3, 5].map(i => parseInt(k.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b > .19; };
-  const st = document.documentElement.style;
-  for (const [n, zm, k] of [['pom', '--pom', ust.kolor_glowny], ['tlo', '--szalwia', ust.kolor_tla]]) { const j = jasny(k); st.setProperty(zm, k); st.setProperty(`--na-${n}`, j ? '#1d1f20' : '#fff'); st.setProperty(`--od-${n}`, j ? '#fff' : '#1d1f20'); if (n === 'pom') st.setProperty('--akcent', j ? k : '#fff'), st.setProperty('--mieszanie', j ? 'multiply' : 'normal'); }
-}
+function barwy() { for (const [k, v] of Object.entries(zmienneBarw(ust))) document.documentElement.style.setProperty(k, v); }
 // Po usunięciu strony lub działu nie zostawiaj linków donikąd.
 function odlacz(cel) {
   for (const k of ['menu', 'stopka_linki']) ust[k] = ust[k].filter(m => m.link !== cel);
@@ -261,11 +375,15 @@ function rysujOkno() {
 <li><button class="dodaj" data-okno="zdjecia"><b aria-hidden="true">+</b>Dodaj zdjęcia</button></li></ul></div>
 <label class="pole"><span>Link do OLX</span><input data-p="olx" inputmode="url" value="${e(P.olx)}" placeholder="Wklej adres oferty"></label>
 <label class="pole"><span>Link do Allegro Lokalnie</span><input data-p="allegro" inputmode="url" value="${e(P.allegro)}" placeholder="Wklej adres oferty"></label>
+<div class="dwa"><label class="pole"><span>Cena w zł (opcjonalnie)</span><input data-p="cena" inputmode="decimal" value="${e(P.cena)}" placeholder="np. 45 albo 45,50"></label>
+<label class="pole"><span>Dostępność</span><select data-p="dostepnosc">${Object.entries(DOSTEPNOSC).map(([k, n]) => `<option value="${k}"${k === (P.dostepnosc || '') ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+<div class="pole"><span>Etykieta na zdjęciu (opcjonalnie)</span><input data-p="etykieta" maxlength="24" aria-label="Etykieta na zdjęciu" value="${e(P.etykieta)}" placeholder="Wpisz własną albo wybierz poniżej"><div class="chipy" style="margin:0">${['Nowość', 'Bestseller', 'Promocja', 'Ostatnie sztuki'].map(x => `<button data-etykieta="${x}">${x}</button>`).join('')}<button data-etykieta="">Bez etykiety</button></div></div>
+<label class="ptaszek" style="margin-top:16px"><input type="checkbox" data-pukryty${P.ukryty ? ' checked' : ''}> Ukryj ten produkt na stronie</label>
 <fieldset><legend>Dział</legend><div class="chipy">${dzialy.map(d => `<button data-dzial="${e(d.id)}" aria-pressed="${d.id === P.dzial}">${e(d.nazwa)}</button>`).join('')}</div></fieldset>
-<label class="pole"><span>Opis (opcjonalnie)</span><textarea data-p="opis" placeholder="Wymiary, skala, co jest w zestawie…">${e(P.opis)}</textarea></label>
+<div class="pole"><span>Opis (opcjonalnie)</span><div class="bogate ramka" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Opis" data-pbogate="opis" data-pusty="Wymiary, skala, co jest w zestawie…">${formatuj(P.opis, linkEd)}</div></div>
 <label class="pole"><span>Grupa w dziale (opcjonalnie)</span><input data-p="grupa" list="grupy" value="${e(P.grupa)}"><small>Produkty z tą samą grupą stoją razem pod wspólnym podtytułem, np. „Małe ruiny”.</small></label><datalist id="grupy">${grupy.map(g => `<option value="${e(g)}">`).join('')}</datalist>
 <div class="pole"><span>Miejsce na liście działu</span><div class="rzad" style="margin:0"><button class="btn maly" data-okno="poczatek">Na początek</button><button class="btn maly" data-okno="koniec">Na koniec</button></div></div>
-<div class="rzad" style="margin-top:36px">${przed ? '<button class="btn maly" data-okno="cofnij">Cofnij zmiany w tym produkcie</button>' : ''}<button class="btn maly zle" data-okno="usun">Usuń produkt</button></div></div>`;
+<div class="rzad" style="margin-top:36px">${przed ? '<button class="btn maly" data-okno="cofnij">Cofnij zmiany w tym produkcie</button>' : ''}<button class="btn maly" data-okno="powiel">Powiel produkt</button><button class="btn maly zle" data-okno="usun">Usuń produkt</button></div></div>`;
 }
 const bladOkna = t => { const b = $('.blad', okno); b.textContent = t; if (t) b.scrollIntoView({ block: 'center' }); };
 const adres = v => { v = v.trim(); if (!v) return ''; if (!/^https?:\/\//i.test(v)) v = 'https://' + v; try { const u = new URL(v); return u.hostname.includes('.') ? u.href : null; } catch { return null; } };
@@ -273,6 +391,9 @@ function zamknij() {
   if (P.nowy && !P.nazwa.trim() && !P.zdjecia.length && !P.olx && !P.allegro && !P.opis) { produkty = produkty.filter(p => p !== P); return schowaj(); }
   if (!P.nazwa.trim()) return bladOkna('Wpisz nazwę produktu.');
   for (const [k, n] of [['olx', 'OLX'], ['allegro', 'Allegro Lokalnie']]) { const a = adres(P[k] || ''); if (a === null) return bladOkna(`Link do ${n} jest nieprawidłowy. Skopiuj cały adres oferty.`); P[k] = a; }
+  if (P.cena && !cena(P.cena)) return bladOkna('Cena musi być liczbą, np. 45 albo 45,50.');
+  for (const k of ['cena', 'etykieta']) if (P[k]) P[k] = P[k].trim();
+  for (const k of ['cena', 'etykieta', 'dostepnosc', 'ukryty']) if (!P[k]) delete P[k];
   P.nazwa = P.nazwa.trim(); P.grupa = (P.grupa || '').trim();
   if (P.nowy) { delete P.nowy; const s = slug(P.nazwa); let k = s; for (let i = 2; produkty.some(p => p !== P && p.slug === k) || zapisane.has(`tresc/produkty/${k}.json`); i++) k = `${s}-${i}`; P.slug = k; }
   schowaj();
@@ -284,8 +405,13 @@ async function dodajZdjecia(fs) {
   rysujOkno(); bladOkna(b.join(' '));
 }
 okno.addEventListener('cancel', ev => { if (ev.target === okno && P) { ev.preventDefault(); zamknij(); } });
-okno.addEventListener('input', ev => { const k = ev.target.dataset.p; if (k) P[k] = ev.target.value; });
+okno.addEventListener('input', ev => { const t = ev.target, k = t.dataset.p;
+  if (k) P[k] = t.value;
+  if (t.dataset.pbogate) { P[t.dataset.pbogate] = odczytaj(t); if (!P[t.dataset.pbogate]) t.textContent = ''; }
+  if (t.hasAttribute('data-pukryty')) P.ukryty = t.checked;
+});
 okno.addEventListener('click', async ev => {
+  const wersja = ev.target.closest('[data-wersja]')?.dataset.wersja; if (wersja) return wczytajWersje(wersja);
   if (ev.target === okno) return P ? zamknij() : okno.close();
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.okno === 'zamknij') return okno.close();
@@ -296,6 +422,7 @@ okno.addEventListener('click', async ev => {
   }
   if (b.dataset.typ) { okno.close(); strony[nrStrony].bloki.splice(+b.dataset.miejsce, 0, TYPY[b.dataset.typ][2]()); rysuj(); $$('.sekcja')[+b.dataset.miejsce].scrollIntoView({ block: 'center' }); return zmiana(); }
   if (b.dataset.dzial) { P.dzial = b.dataset.dzial; $$('[data-dzial]', okno).forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
+  if (b.dataset.etykieta !== undefined) { P.etykieta = b.dataset.etykieta; $('[data-p=etykieta]', okno).value = P.etykieta; return; }
   if (b.dataset.zdj) {
     const [i, co] = b.dataset.zdj.split('.');
     const [z] = P.zdjecia.splice(+i, 1);
@@ -310,6 +437,11 @@ okno.addEventListener('click', async ev => {
       if (inne.length) P.kolejnosc = b.dataset.okno === 'poczatek' ? Math.min(...inne) - 1 : Math.max(...inne) + 1;
       b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('mocny', x === b)); return;
     case 'cofnij': { const o = zapisane.get(`tresc/produkty/${P.slug}.json`); const s = P.slug; for (const k of Object.keys(P)) delete P[k]; Object.assign(P, o ? { ...JSON.parse(o), slug: s } : JSON.parse(przed)); return rysujOkno(); }
+    case 'powiel': {
+      const zrodlo = P; zamknij(); if (okno.open) return;
+      const p = { ...structuredClone(zrodlo), nazwa: `${zrodlo.nazwa} (kopia)`, olx: '', allegro: '', kolejnosc: (zrodlo.kolejnosc ?? 0) + .001, slug: 'nowy-' + crypto.randomUUID(), nowy: true };
+      produkty.push(p); return otworz(p.slug);
+    }
     case 'usun': if (confirm(`Usunąć „${P.nazwa || 'nowy produkt'}”? Zniknie ze strony po kliknięciu „Opublikuj”.`)) { produkty = produkty.filter(p => p !== P); schowaj(); }
   }
 });
@@ -331,11 +463,15 @@ for (const t of ['dragover', 'drop']) window.addEventListener(t, ev => ev.preven
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'szukaj') { szukane = t.value; limit = 24; return lista(); }
-  if (t.dataset.pole) { const v = t.innerText.replace(/\r/g, '').replace(/\n$/, ''); wstaw(t.dataset.pole, t.hasAttribute('data-wiele') ? v : v.replace(/\s*\n\s*/g, ' ')); if (!v.trim()) t.textContent = ''; zmiana(); }
-  if (t.dataset.wejscie) { wstaw(t.dataset.wejscie, t.value.trim()); if (t.type === 'color') barwy(); zmiana(); }
+  if (t.dataset.pole && t.classList.contains('bogate')) { const v = odczytaj(t); wstaw(t.dataset.pole, v); if (!v) t.textContent = ''; zmiana(); }
+  else if (t.dataset.pole) { const v = t.innerText.replace(/\r/g, '').replace(/\n$/, ''); wstaw(t.dataset.pole, v.replace(/\s*\n\s*/g, ' ')); if (!v.trim()) t.textContent = ''; zmiana(); }
+  if (t.dataset.wejscie) { wstaw(t.dataset.wejscie, t.value.trim()); const f = /bloki.*adres$/.test(t.dataset.wejscie) && $('[data-film]', t.closest('.blok')); if (f) { const ok = !!film(t.value); f.className = ok ? '' : 'blad'; f.textContent = ok ? 'Film rozpoznany.' : 'To nie jest adres filmu z YouTube.'; } if (t.type === 'color') barwy(); zmiana(); }
   if (t.dataset.ptaszek) { wstaw(t.dataset.ptaszek, t.checked); if (/kolor$/.test(t.dataset.ptaszek)) t.closest('.blok').classList.toggle('kolor', t.checked); zmiana(); }
 });
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.dataset?.pole && !ev.target.hasAttribute('data-wiele')) { ev.preventDefault(); ev.target.blur(); } });
+document.addEventListener('keydown', ev => {
+  const k = ev.key.toLowerCase();
+  // W polach działa cofanie przeglądarki, poza nimi cofanie edytora.
+  if ((ev.ctrlKey || ev.metaKey) && !okno.open && zapisane && (k === 'z' || k === 'y') && !ev.target.isContentEditable && !/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) { ev.preventDefault(); return k === 'y' || ev.shiftKey ? skok(naprzod, wstecz) : skok(wstecz, naprzod); } if (ev.key === 'Enter' && ev.target.dataset?.pole && !ev.target.hasAttribute('data-wiele')) { ev.preventDefault(); ev.target.blur(); } });
 document.addEventListener('change', ev => {
   const t = ev.target, { link: l, adres: a, wybor: w } = t.dataset;
   if (l) {
@@ -356,16 +492,23 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || okno.contains(b)) return;
   const d = b.dataset;
+  if (!zapisane && !d.akcja) return;
   if (d.zakladka) { zakladka = d.zakladka; rysuj(); scrollTo(0, 0); }
   else if (d.filtr !== undefined) { filtr = d.filtr; limit = 24; $$('[data-filtr]').forEach(x => x.setAttribute('aria-pressed', x === b)); lista(); }
   else if (d.produkt) otworz(d.produkt);
   else if (d.foto) podmien(d.foto.startsWith('dzialy') ? 'dzial-' + wez(d.foto.replace(/zdjecie$/, 'nazwa')) : d.foto === 'ust.logo' ? 'logo' : strony[nrStrony].id || 'glowna', z => wstaw(d.foto, z));
   else if (d.bezfoto) { wstaw(d.bezfoto, ''); rysuj(); zmiana(); }
+  else if (d.wielefoto) wybierz(true).then(async fs => {
+    const l = wez(d.wielefoto), zle = [];
+    for (const f of fs) try { l.push({ zdjecie: await przygotuj(f, 'galeria'), podpis: '' }); } catch (x) { zle.push(x.message); }
+    if (fs.length) { rysuj(); zmiana(); } if (zle.length) alert(zle.join('\n'));
+  });
+  else if (d.duplikuj) { const k = d.duplikuj.split('.'), i = +k.pop(), l = wez(k.join('.')); l.splice(i + 1, 0, structuredClone(l[i])); rysuj(); zmiana(); $$('.sekcja')[i + 1].scrollIntoView({ block: 'start' }); }
   else if (d.strona) { nrStrony = +d.strona; rysuj(); }
   else if (d.sekcja) wyborSekcji(+d.sekcja);
   else if (d.dodaj) {
     const [k, typ] = d.dodaj.split('|');
-    wez(k).push({ przycisk: { tekst: 'Nowy przycisk', link: '/katalog/' }, karta: { nazwa: 'Nowa karta', opis: '', zdjecie: '', link: '' }, wiadomosc: { tekst: 'Nowa wiadomość', przycisk: 'Zobacz', link: '', widoczna: true }, zakladka: { tekst: 'Nowa zakładka', link: '/katalog/' } }[typ]);
+    wez(k).push({ przycisk: { tekst: 'Nowy przycisk', link: '/katalog/' }, karta: { nazwa: 'Nowa karta', opis: '', zdjecie: '', link: '' }, wiadomosc: { tekst: 'Nowa wiadomość', przycisk: 'Zobacz', link: '', widoczna: true }, zakladka: { tekst: 'Nowa zakładka', link: '/katalog/' }, pytanie: { pytanie: 'Nowe pytanie', odpowiedz: '' }, opinia: { tresc: '', autor: '' } }[typ]);
     rysuj(); zmiana();
   }
   else if (d.przesun) { const k = d.przesun.split('.'), o = +k.pop(), i = +k.pop(), l = wez(k.join('.')); l.splice(i + o, 0, ...l.splice(i, 1)); rysuj(); zmiana(); }
@@ -405,6 +548,9 @@ document.addEventListener('click', ev => {
     }
     case 'klucz': return oknoKlucza();
     case 'kolory': ust.kolor_glowny = '#f08a1c'; ust.kolor_tla = '#dfe8e3'; rysuj(); return zmiana();
+    case 'cofnij': return skok(wstecz, naprzod);
+    case 'ponow': return skok(naprzod, wstecz);
+    case 'historia': return historia();
     case 'publikuj': {
       const puste = [[ust.email, 'e-mail (Ustawienia)'], [ust.nazwa, 'nazwa strony (Ustawienia)'], ...dzialy.map(x => [x.nazwa, 'nazwa działu']), ...ust.menu.map(x => [x.tekst, 'nazwa zakładki w menu'])].find(([v]) => !String(v || '').trim());
       return puste ? alert(`Uzupełnij puste pole: ${puste[1]}.`) : opublikuj();
@@ -426,7 +572,7 @@ function oknoKlucza(info = '') {
 }
 const INSTRUKCJA = `<h2 style="margin-top:44px">Nie masz klucza?</h2><ol><li><a href="https://github.com/settings/personal-access-tokens/new?name=Panel+id3dfix&contents=write" target="_blank" rel="noopener">Otwórz formularz na GitHubie</a>.</li><li>W „Expiration” wybierz, jak długo ma działać, np. rok.</li><li>W „Repository access” zaznacz „Only select repositories” i wybierz <strong>id3dfix-strona</strong>. Opcja „Public repositories” nie pozwala zapisywać.</li><li>W „Permissions” ustaw „Contents” na <strong>Read and write</strong>.</li><li>Kliknij „Generate token”, skopiuj klucz i wklej go powyżej.</li></ol><p>Klucz działa jak hasło. Nie wysyłaj go nikomu.</p>`;
 function logowanie(blad = '') {
-  $('#zakladki').hidden = true; dol.hidden = true; zapisane = null;
+  $('#zakladki').hidden = true; dol.hidden = true; zapisane = null; clearTimeout(zegar);
   widok.innerHTML = `<section class="blok logowanie"><h1>Edycja strony</h1><p class="lead">Zaloguj się kluczem z GitHuba. Robisz to raz na danym urządzeniu.</p>
 <form><p class="blad" role="alert">${e(blad)}</p><label for="klucz"><strong>Klucz (token)</strong></label><input id="klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn mocny">Zaloguj się</button></form>
 ${INSTRUKCJA}</section>`;
