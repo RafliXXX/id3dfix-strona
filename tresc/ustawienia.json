@@ -8,18 +8,14 @@
     {
       "tekst": "Zagłosuj na kolejne projekty!",
       "przycisk": "Głosuj",
-      "link": "/glosowanie/",
-      "widoczna": true
+      "link": "",
+      "widoczna": false
     }
   ],
   "menu": [
     {
       "tekst": "Katalog",
       "link": "/katalog/"
-    },
-    {
-      "tekst": "Głosowanie",
-      "link": "/glosowanie/"
     },
     {
       "tekst": "Kontakt",
