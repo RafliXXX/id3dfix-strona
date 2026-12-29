@@ -9,8 +9,8 @@ const tekst = o => JSON.stringify(o, null, 2) + '\n';
 const widok = $('#widok'), dol = $('#dol'), okno = $('#okno'), plik = $('#plik');
 
 let token = localStorage.getItem(KLUCZ), glowa, zapisane, zdjeciaRepo;
-let ust, dzialy, glos, produkty;           // edytowana treść
-let zakladka = 'produkty', filtr = '', szukane = '', limit = 24, stan = '';
+let ust, dzialy, strony, produkty;          // edytowana treść
+let zakladka = 'produkty', nrStrony = 0, filtr = '', szukane = '', limit = 24, stan = '';
 const nowe = new Map();                    // ścieżka zdjęcia -> { blob, url }
 
 /* ---------- GitHub ---------- */
@@ -42,8 +42,8 @@ async function wczytaj() {
   const { ref, tresc, produkty: pr, zdjecia } = d.repository;
   const plikTresci = n => JSON.parse(tresc.entries.find(x => x.name === n).object.text);
   glowa = ref.target.oid;
-  ust = plikTresci('ustawienia.json'); dzialy = plikTresci('dzialy.json').dzialy; glos = plikTresci('glosowanie.json');
-  glos.projekty ||= [];
+  ust = plikTresci('ustawienia.json'); dzialy = plikTresci('dzialy.json').dzialy; strony = plikTresci('strony.json').strony;
+  nrStrony = Math.min(nrStrony, strony.length - 1);
   produkty = (pr?.entries || []).filter(x => x.name.endsWith('.json')).map(x => ({ ...JSON.parse(x.object.text), slug: x.name.slice(0, -5) }));
   for (const p of produkty) p.zdjecia ||= [];
   zdjeciaRepo = new Set((zdjecia?.entries || []).map(x => '/zdjecia/' + x.name));
@@ -51,7 +51,7 @@ async function wczytaj() {
 }
 
 function pliki() {
-  const m = new Map([['tresc/ustawienia.json', tekst(ust)], ['tresc/dzialy.json', tekst({ dzialy })], ['tresc/glosowanie.json', tekst(glos)]]);
+  const m = new Map([['tresc/ustawienia.json', tekst(ust)], ['tresc/dzialy.json', tekst({ dzialy })], ['tresc/strony.json', tekst({ strony })]]);
   for (const { slug: s, ...p } of produkty) m.set(`tresc/produkty/${s}.json`, tekst(p));
   return m;
 }
@@ -108,16 +108,16 @@ document.addEventListener('error', ev => {
   const i = ev.target;
   if (i.tagName === 'IMG' && i.dataset.z && !i.dataset.raz) { i.dataset.raz = 1; i.src = `https://raw.githubusercontent.com/${REPO.owner}/${REPO.name}/${REPO.branch}/static${encodeURI(i.dataset.z)}`; }
 }, true);
-async function przygotuj(f, nazwa) {
+async function przygotuj(f, nazwa, przezroczyste = false) {
   let b;
   try { b = await createImageBitmap(f, { imageOrientation: 'from-image' }); }
   catch { throw new Blad(`Nie można otworzyć pliku „${f.name}”. Użyj zdjęcia JPG, PNG lub WebP.`); }
   const s = Math.min(1, 1200 / Math.max(b.width, b.height)), c = document.createElement('canvas');
   c.width = Math.round(b.width * s); c.height = Math.round(b.height * s);
-  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+  const x = c.getContext('2d'); if (!przezroczyste) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(b, 0, 0, c.width, c.height);
   let blob = await new Promise(r => c.toBlob(r, 'image/webp', .8));
-  if (blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .82));
-  const z = `/zdjecia/${slug(nazwa)}-${crypto.randomUUID().slice(0, 8)}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+  if (blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, przezroczyste ? 'image/png' : 'image/jpeg', .82));
+  const z = `/zdjecia/${slug(nazwa)}-${crypto.randomUUID().slice(0, 8)}.${{ 'image/webp': 'webp', 'image/png': 'png' }[blob.type] || 'jpg'}`;
   nowe.set(z, { blob, url: URL.createObjectURL(blob) });
   return z;
 }
@@ -127,21 +127,22 @@ function wybierz(wiele) {
 async function podmien(nazwa, ustaw) {
   const [f] = await wybierz(false);
   if (!f) return;
-  try { ustaw(await przygotuj(f, nazwa)); rysuj(); zmiana(); } catch (b) { alert(b.message); }
+  try { ustaw(await przygotuj(f, nazwa, nazwa === 'logo')); rysuj(); zmiana(); } catch (b) { alert(b.message); }
 }
 
 /* ---------- Widoki ---------- */
 const kolejno = (a, b) => (a.kolejnosc ?? 0) - (b.kolejnosc ?? 0) || a.nazwa.localeCompare(b.nazwa, 'pl');
 const pole = (sciezka, pusty, tag = 'p', wiele = false) => `<${tag} contenteditable="plaintext-only" role="textbox" aria-label="${e(pusty)}" data-pole="${sciezka}" data-pusty="${e(pusty)}"${wiele ? ' data-wiele style="white-space:pre-wrap"' : ''}>${e(wez(sciezka))}</${tag}>`;
-const korzen = () => ({ ust, dzialy, glos });
+const korzen = () => ({ ust, dzialy, strony });
 const wez = s => s.split('.').reduce((o, k) => o?.[k], korzen()) ?? '';
 function wstaw(s, v) { const k = s.split('.'), o = k.slice(0, -1).reduce((x, y) => x[y], korzen()); o[k.at(-1)] = v; }
 const wejscie = (s, label, opis = '') => `<label class="pole"><span>${label}</span><input data-wejscie="${s}" value="${e(wez(s))}">${opis ? `<small>${opis}</small>` : ''}</label>`;
 
 function rysuj() {
   $('#zakladki').hidden = false;
-  $('#zakladki').innerHTML = [['produkty', 'Produkty'], ['glowna', 'Strona główna'], ['glosowanie', 'Głosowanie']].map(([k, n]) => `<button data-zakladka="${k}"${k === zakladka ? ' aria-current="page"' : ''}>${n}</button>`).join('');
-  ({ produkty: wProdukty, glowna: wGlowna, glosowanie: wGlosowanie })[zakladka]();
+  $('#zakladki').innerHTML = [['produkty', 'Produkty'], ['dzialy', 'Działy'], ['strony', 'Strony'], ['menu', 'Menu i wiadomości'], ['ustawienia', 'Ustawienia']].map(([k, n]) => `<button data-zakladka="${k}"${k === zakladka ? ' aria-current="page"' : ''}>${n}</button>`).join('');
+  barwy();
+  ({ produkty: wProdukty, dzialy: wDzialy, strony: wStrony, menu: wMenu, ustawienia: wUstawienia })[zakladka]();
 }
 
 function wProdukty() {
@@ -163,22 +164,83 @@ function lista() {
   $('#wiecej').hidden = l.length <= limit;
 }
 
-function wGlowna() {
-  widok.innerHTML = `<div class="blok" style="padding-block:18px"><p class="wsk" style="margin:0">Tak wygląda strona główna. Kliknij tekst w przerywanej ramce i pisz. Kliknij zdjęcie, żeby je podmienić.</p></div>
-<div class="pasek">${pole('ust.pasek_tekst', 'Pasek u góry (pusty = ukryty)', 'span')}${pole('ust.pasek_przycisk', 'Tekst linku', 'strong')}</div>
-<section class="hero"><div>${pole('ust.naglowek', 'Duży nagłówek', 'h1')}${pole('ust.wstep', 'Tekst pod nagłówkiem')}</div><button class="foto" data-foto="ust.zdjecie_glowne">${img(ust.zdjecie_glowne)}<span>Zmień zdjęcie</span></button></section>
-<section class="blok"><h2>Działy</h2><ul class="kafle">${dzialy.map((d, i) => `<li><button class="foto" data-foto="dzialy.${i}.zdjecie">${img(d.zdjecie)}<span>Zmień zdjęcie</span></button>${pole(`dzialy.${i}.nazwa`, 'Nazwa działu', 'h3')}${pole(`dzialy.${i}.opis`, 'Krótki opis')}
-<div class="rzad">${przesun('dzialy', i, dzialy.length, d.nazwa)}<button class="btn maly zle" data-usun="dzialy.${i}">Usuń</button></div></li>`).join('')}<li><button class="dodaj" data-akcja="nowy-dzial"><b aria-hidden="true">+</b>Dodaj dział</button></li></ul></section>
-<section class="zamow"><div>${pole('ust.zamow_tytul', 'Tytuł', 'h2')}${pole('ust.zamow_tekst', 'Tekst', 'p', true)}</div></section>
-<section class="blok"><h2>Kontakt i wyszukiwarka</h2><div style="max-width:640px">${wejscie('ust.email', 'E-mail')}${wejscie('ust.facebook', 'Facebook', 'Wklej adres profilu. Puste pole ukrywa link.')}${wejscie('ust.tiktok', 'TikTok')}${wejscie('ust.youtube', 'YouTube')}${wejscie('ust.nazwa', 'Nazwa strony', 'Widoczna na karcie przeglądarki i w Google.')}${wejscie('ust.opis', 'Opis w wynikach Google')}</div></section>`;
+/* Wybór celu linku: podstrona, dział, e-mail albo dowolny adres. */
+const cele = () => [['', 'Bez linku'], ...strony.map(s => [s.id ? `/${s.id}/` : '/', `Strona: ${s.nazwa}`]), ['/katalog/', 'Katalog produktów'], ...dzialy.map(d => [`/${d.id}/`, `Dział: ${d.nazwa}`]), ['email', `E-mail: ${ust.email}`]];
+function link(sciezka, label = 'Dokąd prowadzi') {
+  const v = wez(sciezka), c = cele(), inny = !!v && !c.some(([k]) => k === v);
+  return `<label class="link"><span>${label}</span><select data-link="${sciezka}">${c.map(([k, n]) => `<option value="${e(k)}"${k === v ? ' selected' : ''}>${e(n)}</option>`).join('')}<option value="*"${inny ? ' selected' : ''}>Inny adres…</option></select><input data-adres="${sciezka}" value="${inny ? e(v) : ''}" placeholder="Wklej adres" aria-label="Adres linku" inputmode="url"${inny ? '' : ' hidden'}></label>`;
 }
-const przesun = (lista, i, n, nazwa) => `<button class="btn maly" data-przesun="${lista}.${i}.-1" aria-label="Przesuń wcześniej: ${e(nazwa)}"${i ? '' : ' disabled'}>←</button><button class="btn maly" data-przesun="${lista}.${i}.1" aria-label="Przesuń dalej: ${e(nazwa)}"${i < n - 1 ? '' : ' disabled'}>→</button>`;
+const usun = s => `<button class="btn maly zle" data-usun="${s}">Usuń</button>`;
+const foto = (s, brak = 'Dodaj zdjęcie') => wez(s)
+  ? `<div class="zfotem"><button class="foto" data-foto="${s}">${img(wez(s))}<span>Zmień zdjęcie</span></button><button class="btn maly zle bezfoto" data-bezfoto="${s}">Usuń zdjęcie</button></div>`
+  : `<button class="dodaj" data-foto="${s}"><b aria-hidden="true">+</b>${brak}</button>`;
+const guziki = s => `<div class="guziki">${(wez(s) || []).map((b, i, l) => `<div class="guzik">${pole(`${s}.${i}.tekst`, 'Tekst przycisku', 'strong')}${link(`${s}.${i}.link`)}<div class="rzad">${przesun(s, i, l.length, b.tekst)}${usun(`${s}.${i}`)}</div></div>`).join('')}<button class="btn maly" data-dodaj="${s}|przycisk">+ Dodaj przycisk</button></div>`;
+const ptaszek = (s, t) => `<label class="ptaszek"><input type="checkbox" data-ptaszek="${s}"${wez(s) ? ' checked' : ''}> ${t}</label>`;
 
-function wGlosowanie() {
-  widok.innerHTML = `<section class="blok"><p class="wsk" style="margin:0 0 28px">Kliknij tekst w przerywanej ramce i pisz. Kliknij zdjęcie, żeby je podmienić.</p>${pole('glos.tytul', 'Tytuł', 'h1')}<div class="lead">${pole('glos.wstep', 'Wstęp', 'p', true)}</div>
-<div style="max-width:640px">${wejscie('glos.formularz', 'Link do formularza Google', 'Puste pole ukrywa przycisk głosowania.')}</div>
-<ul class="projekty">${glos.projekty.map((p, i) => `<li><button class="foto" data-foto="glos.projekty.${i}.zdjecie">${img(p.zdjecie)}<span>Zmień zdjęcie</span></button>${pole(`glos.projekty.${i}.nazwa`, 'Nazwa projektu', 'h2')}${pole(`glos.projekty.${i}.opis`, 'Opis', 'p', true)}<div class="rzad">${przesun('glos.projekty', i, glos.projekty.length, p.nazwa)}<button class="btn maly zle" data-usun="glos.projekty.${i}">Usuń</button></div></li>`).join('')}<li><button class="dodaj" data-akcja="nowy-projekt"><b aria-hidden="true">+</b>Dodaj projekt</button></li></ul></section>`;
+const kafleDzialow = () => `<ul class="kafle">${dzialy.map((d, i) => `<li>${foto(`dzialy.${i}.zdjecie`)}${pole(`dzialy.${i}.nazwa`, 'Nazwa działu', 'h3')}${pole(`dzialy.${i}.opis`, 'Krótki opis')}<div class="rzad">${przesun('dzialy', i, dzialy.length, d.nazwa)}${usun(`dzialy.${i}`)}</div></li>`).join('')}<li><button class="dodaj" data-akcja="nowy-dzial"><b aria-hidden="true">+</b>Dodaj dział</button></li></ul>`;
+function wDzialy() { widok.innerHTML = `<section class="blok"><h1>Działy</h1><p class="wsk" style="margin:0 0 28px">Kliknij tekst w przerywanej ramce i pisz. Kolejność zmienisz strzałkami.</p>${kafleDzialow()}</section>`; }
+
+const TYPY = {
+  baner: ['Duży baner', 'Kolorowe tło, wielki nagłówek i zdjęcie', () => ({ typ: 'baner', tytul: 'Nowy nagłówek', tekst: '', zdjecie: '', przyciski: [] })],
+  tekst: ['Tekst ze zdjęciem', 'Tytuł, treść, przyciski, zdjęcie obok', () => ({ typ: 'tekst', tytul: 'Nowy tytuł', tekst: '', zdjecie: '', kolor: false, przyciski: [] })],
+  karty: ['Karty', 'Kilka zdjęć z podpisami, np. projekty lub realizacje', () => ({ typ: 'karty', tytul: 'Nowy tytuł', karty: [{ nazwa: 'Nowa karta', opis: '', zdjecie: '', link: '' }] })],
+  produkty: ['Wybrane produkty', 'Pierwsze produkty z katalogu lub działu', () => ({ typ: 'produkty', tytul: 'Polecane produkty', dzial: '', ile: 4 })],
+  dzialy: ['Lista działów', 'Kafelki wszystkich działów', () => ({ typ: 'dzialy', tytul: 'Działy' })],
+  kontakt: ['Ramka kontaktowa', 'Zachęta do napisania maila', () => ({ typ: 'kontakt' })],
+};
+const ramka = () => `<section class="zamow"><div>${pole('ust.zamow_tytul', 'Tytuł', 'h2')}${pole('ust.zamow_tekst', 'Tekst', 'p', true)}</div><span class="btn mocny">Napisz: ${e(ust.email)}</span></section>`;
+const SEKCJE = {
+  baner: s => `<section class="hero"><div>${pole(s + '.tytul', 'Duży nagłówek', 'h1')}${pole(s + '.tekst', 'Tekst pod nagłówkiem', 'p', true)}${guziki(s + '.przyciski')}</div>${foto(s + '.zdjecie')}</section>`,
+  tekst: (s, b) => `<section class="blok${b.kolor ? ' kolor' : ''}"><div class="tekst zfoto"><div>${pole(s + '.tytul', 'Tytuł', 'h2')}${pole(s + '.tekst', 'Treść', 'p', true)}${guziki(s + '.przyciski')}${ptaszek(s + '.kolor', 'Kolorowe tło')}</div>${foto(s + '.zdjecie')}</div></section>`,
+  karty: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł (może być pusty)', 'h2')}<ul class="projekty" style="margin-top:24px">${b.karty.map((k, i) => `<li>${foto(`${s}.karty.${i}.zdjecie`)}${pole(`${s}.karty.${i}.nazwa`, 'Nazwa', 'h3')}${pole(`${s}.karty.${i}.opis`, 'Opis', 'p', true)}${link(`${s}.karty.${i}.link`)}<div class="rzad">${przesun(`${s}.karty`, i, b.karty.length, k.nazwa)}${usun(`${s}.karty.${i}`)}</div></li>`).join('')}<li><button class="dodaj" data-dodaj="${s}.karty|karta"><b aria-hidden="true">+</b>Dodaj kartę</button></li></ul></section>`,
+  produkty: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<div class="rzad" style="margin:16px 0"><label class="link"><span>Skąd</span><select data-wybor="${s}.dzial"><option value="">Cały katalog</option>${dzialy.map(d => `<option value="${e(d.id)}"${d.id === b.dzial ? ' selected' : ''}>${e(d.nazwa)}</option>`).join('')}</select></label><label class="link"><span>Ile</span><select data-wybor="${s}.ile" data-liczba>${[4, 8, 12, 16].map(n => `<option${n === +b.ile ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><ul class="siatka">${[...produkty].sort(kolejno).filter(p => !b.dzial || p.dzial === b.dzial).slice(0, b.ile).map(p => `<li class="karta">${img(p.zdjecia[0])}<h3>${e(p.nazwa)}</h3></li>`).join('')}</ul></section>`,
+  dzialy: s => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<div style="margin-top:24px">${kafleDzialow()}</div></section>`,
+  kontakt: () => ramka(),
+};
+function wStrony() {
+  const st = strony[nrStrony], s = `strony.${nrStrony}`;
+  widok.innerHTML = `<div class="blok" style="padding-block:22px"><div class="chipy" role="group" aria-label="Podstrona" style="margin:0">${strony.map((x, i) => `<button data-strona="${i}" aria-pressed="${i === nrStrony}">${e(x.nazwa)}</button>`).join('')}<button data-akcja="nowa-strona">+ Dodaj stronę</button></div>
+<p class="wsk">Kliknij tekst w przerywanej ramce i pisz. Każdą sekcję możesz przesunąć lub usunąć jej paskiem, a nową dodasz przyciskiem „Dodaj sekcję”.</p>
+${st.id ? `<div class="rzad"><button class="btn maly" data-akcja="nazwa-strony">Zmień nazwę strony</button><button class="btn maly zle" data-akcja="usun-strone">Usuń stronę „${e(st.nazwa)}”</button></div>` : ''}</div>
+${wstawka(0)}${st.bloki.map((b, i) => `<div class="sekcja"><div class="sterowanie"><strong>${TYPY[b.typ]?.[0] || 'Sekcja'}</strong><div class="rzad" style="margin:0">${przesun(s + '.bloki', i, st.bloki.length, 'sekcja ' + (TYPY[b.typ]?.[0] || ''), ['↑', '↓'])}${usun(`${s}.bloki.${i}`)}</div></div>${SEKCJE[b.typ]?.(`${s}.bloki.${i}`, b) || ''}</div>${wstawka(i + 1)}`).join('')}`;
 }
+const wstawka = i => `<div class="wstawka"><button class="btn maly" data-sekcja="${i}">+ Dodaj sekcję</button></div>`;
+function wyborSekcji(i) {
+  P = null;
+  okno.innerHTML = `<div class="gora"><h2 id="okno-tytul">Jaką sekcję dodać?</h2><button class="btn" data-okno="zamknij">Anuluj</button></div><div class="tresc typy">${Object.entries(TYPY).map(([k, [n, o]]) => `<button data-typ="${k}" data-miejsce="${i}"><strong>${n}</strong><span>${o}</span></button>`).join('')}</div>`;
+  okno.showModal();
+}
+
+function wMenu() {
+  widok.innerHTML = `<section class="blok"><h1>Menu i wiadomości</h1><p class="wsk" style="margin:0 0 36px">To, co tu ustawisz, widać u góry i na dole każdej strony.</p>
+<h2>Wiadomości na pasku</h2><p>Kolorowy pasek na samej górze. Może być ich kilka albo żadna.</p><ul class="wiersze">${ust.wiadomosci.map((w, i, l) => `<li><div class="pasek">${pole(`ust.wiadomosci.${i}.tekst`, 'Treść wiadomości', 'span')}${w.link ? pole(`ust.wiadomosci.${i}.przycisk`, 'Tekst linku', 'strong') : ''}</div><div class="rzad">${link(`ust.wiadomosci.${i}.link`)}${ptaszek(`ust.wiadomosci.${i}.widoczna`, 'Widoczna')}${przesun('ust.wiadomosci', i, l.length, w.tekst, ['↑', '↓'])}${usun(`ust.wiadomosci.${i}`)}</div></li>`).join('')}</ul><button class="btn" data-dodaj="ust.wiadomosci|wiadomosc">+ Dodaj wiadomość</button>
+<h2 style="margin-top:56px">Zakładki menu</h2><p>Usunięcie zakładki nie kasuje strony, do której prowadzi. Strony usuwa się w części „Strony”.</p>${wiersze('ust.menu', 'Nazwa zakładki')}<button class="btn" data-dodaj="ust.menu|zakladka">+ Dodaj zakładkę</button>
+<h2 style="margin-top:56px">Linki w stopce</h2><p>Na przykład profile w mediach społecznościowych.</p>${wiersze('ust.stopka_linki', 'Nazwa linku')}<button class="btn" data-dodaj="ust.stopka_linki|zakladka">+ Dodaj link</button></section>`;
+}
+const wiersze = (s, n) => `<ul class="wiersze">${wez(s).map((m, i, l) => `<li><div class="rzad" style="margin:0">${pole(`${s}.${i}.tekst`, n, 'strong')}${link(`${s}.${i}.link`)}${przesun(s, i, l.length, m.tekst, ['↑', '↓'])}${usun(`${s}.${i}`)}</div></li>`).join('')}</ul>`;
+
+function wUstawienia() {
+  const k = (s, n) => `<label class="pole"><span>${n}</span><input type="color" data-wejscie="${s}" value="${e(wez(s))}"></label>`;
+  widok.innerHTML = `<section class="blok"><h1>Ustawienia</h1><div class="ustawienia">
+<div><h2>Wygląd</h2><div class="pole"><span>Logo</span><div class="logopole"><img src="${ust.logo ? e(src(ust.logo)) : '../logo.webp'}" data-z="${e(ust.logo)}" alt="Obecne logo"></div><small>Najlepiej plik PNG z przezroczystym tłem, bo logo stoi na ciemnym pasku.</small><div class="rzad" style="margin:0"><button class="btn maly" data-foto="ust.logo">Zmień logo</button>${ust.logo ? '<button class="btn maly" data-bezfoto="ust.logo">Przywróć pierwotne</button>' : ''}</div></div>
+${k('ust.kolor_glowny', 'Kolor główny')}${k('ust.kolor_tla', 'Kolor paska i ramek')}<div class="rzad"><button class="btn maly" data-akcja="kolory">Przywróć pierwotne kolory</button></div></div>
+<div><h2>Kontakt i Google</h2>${wejscie('ust.email', 'E-mail')}${wejscie('ust.nazwa', 'Nazwa strony', 'Widoczna w stopce, na karcie przeglądarki i w Google.')}${wejscie('ust.opis', 'Opis w wynikach Google')}${wejscie('ust.stopka_tekst', 'Dodatkowy tekst w stopce', 'Np. miejscowość albo godziny kontaktu.')}</div>
+<div><h2>Teksty w katalogu</h2>${wejscie('ust.katalog_tytul', 'Tytuł katalogu')}${wejscie('ust.oferta_tekst', 'Tekst na stronie produktu')}${wejscie('ust.oferta_przycisk', 'Przycisk maila na stronie produktu', 'Puste pole ukrywa przycisk.')}</div></div>
+<h2 style="margin:56px 0 0">Ramka kontaktowa</h2><p>Stoi pod katalogiem i działami. Wyczyść oba teksty, żeby ją ukryć.</p></section>${ramka()}`;
+}
+function barwy() {
+  const jasny = k => { const [r, g, b] = [1, 3, 5].map(i => parseInt(k.slice(i, i + 2), 16) / 255).map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b > .19; };
+  const st = document.documentElement.style;
+  for (const [n, zm, k] of [['pom', '--pom', ust.kolor_glowny], ['tlo', '--szalwia', ust.kolor_tla]]) { const j = jasny(k); st.setProperty(zm, k); st.setProperty(`--na-${n}`, j ? '#1d1f20' : '#fff'); st.setProperty(`--od-${n}`, j ? '#fff' : '#1d1f20'); if (n === 'pom') st.setProperty('--akcent', j ? k : '#fff'), st.setProperty('--mieszanie', j ? 'multiply' : 'normal'); }
+}
+// Po usunięciu strony lub działu nie zostawiaj linków donikąd.
+function odlacz(cel) {
+  for (const k of ['menu', 'stopka_linki']) ust[k] = ust[k].filter(m => m.link !== cel);
+  for (const w of ust.wiadomosci) if (w.link === cel) { w.link = ''; w.widoczna = false; }
+  for (const st of strony) for (const b of st.bloki) { if (b.przyciski) b.przyciski = b.przyciski.filter(p => p.link !== cel); for (const k of b.karty || []) if (k.link === cel) k.link = ''; if (b.typ === 'produkty' && `/${b.dzial}/` === cel) b.dzial = ''; }
+}
+const wolnyAdres = nazwa => { const s = slug(nazwa), zajete = ['katalog', 'produkt', 'admin', 'zdjecia', 'fonts', ...dzialy.map(x => x.id), ...strony.map(x => x.id)]; let id = s; for (let i = 2; zajete.includes(id); i++) id = `${s}-${i}`; return id; };
+const przesun = (lista, i, n, nazwa, [a, b] = ['←', '→']) => `<button class="btn maly" data-przesun="${lista}.${i}.-1" aria-label="Przesuń wcześniej: ${e(nazwa)}"${i ? '' : ' disabled'}>${a}</button><button class="btn maly" data-przesun="${lista}.${i}.1" aria-label="Przesuń dalej: ${e(nazwa)}"${i < n - 1 ? '' : ' disabled'}>${b}</button>`;
 
 /* ---------- Okno produktu ---------- */
 let P, przed;
@@ -219,11 +281,13 @@ async function dodajZdjecia(fs) {
   for (const f of fs) try { P.zdjecia.push(await przygotuj(f, P.nazwa || 'produkt')); } catch (x) { b.push(x.message); }
   rysujOkno(); bladOkna(b.join(' '));
 }
-okno.addEventListener('cancel', ev => { if (ev.target === okno) { ev.preventDefault(); zamknij(); } });
+okno.addEventListener('cancel', ev => { if (ev.target === okno && P) { ev.preventDefault(); zamknij(); } });
 okno.addEventListener('input', ev => { const k = ev.target.dataset.p; if (k) P[k] = ev.target.value; });
 okno.addEventListener('click', async ev => {
-  if (ev.target === okno) return zamknij();
+  if (ev.target === okno) return P ? zamknij() : okno.close();
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.okno === 'zamknij') return okno.close();
+  if (b.dataset.typ) { okno.close(); strony[nrStrony].bloki.splice(+b.dataset.miejsce, 0, TYPY[b.dataset.typ][2]()); rysuj(); $$('.sekcja')[+b.dataset.miejsce].scrollIntoView({ block: 'center' }); return zmiana(); }
   if (b.dataset.dzial) { P.dzial = b.dataset.dzial; $$('[data-dzial]', okno).forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
   if (b.dataset.zdj) {
     const [i, co] = b.dataset.zdj.split('.');
@@ -261,12 +325,26 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'szukaj') { szukane = t.value; limit = 24; return lista(); }
   if (t.dataset.pole) { const v = t.innerText.replace(/\r/g, '').replace(/\n$/, ''); wstaw(t.dataset.pole, t.hasAttribute('data-wiele') ? v : v.replace(/\s*\n\s*/g, ' ')); if (!v.trim()) t.textContent = ''; zmiana(); }
-  if (t.dataset.wejscie) { wstaw(t.dataset.wejscie, t.value.trim()); zmiana(); }
+  if (t.dataset.wejscie) { wstaw(t.dataset.wejscie, t.value.trim()); if (t.type === 'color') barwy(); zmiana(); }
+  if (t.dataset.ptaszek) { wstaw(t.dataset.ptaszek, t.checked); if (/kolor$/.test(t.dataset.ptaszek)) t.closest('.blok').classList.toggle('kolor', t.checked); zmiana(); }
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.dataset?.pole && !ev.target.hasAttribute('data-wiele')) { ev.preventDefault(); ev.target.blur(); } });
 document.addEventListener('change', ev => {
-  const k = ev.target.dataset.wejscie;
-  if (/facebook|tiktok|youtube|formularz/.test(k || '')) { const a = adres(ev.target.value); if (a === null) return alert('To nie wygląda na poprawny adres strony.'); ev.target.value = a; wstaw(k, a); zmiana(); }
+  const t = ev.target, { link: l, adres: a, wybor: w } = t.dataset;
+  if (l) {
+    const pole = t.parentElement.querySelector('input');
+    pole.hidden = t.value !== '*';
+    if (t.value === '*') return pole.focus();
+    wstaw(l, t.value); pole.value = '';
+    if (/wiadomosci/.test(l)) rysuj();
+    zmiana();
+  }
+  if (a) {
+    const v = adres(t.value);
+    if (v === null) return alert('To nie wygląda na poprawny adres strony.');
+    t.value = v; wstaw(a, v); if (/wiadomosci/.test(a)) rysuj(); zmiana();
+  }
+  if (w) { wstaw(w, t.hasAttribute('data-liczba') ? +t.value : t.value); rysuj(); zmiana(); }
 });
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || okno.contains(b)) return;
@@ -274,12 +352,21 @@ document.addEventListener('click', ev => {
   if (d.zakladka) { zakladka = d.zakladka; rysuj(); scrollTo(0, 0); }
   else if (d.filtr !== undefined) { filtr = d.filtr; limit = 24; $$('[data-filtr]').forEach(x => x.setAttribute('aria-pressed', x === b)); lista(); }
   else if (d.produkt) otworz(d.produkt);
-  else if (d.foto) podmien(d.foto.startsWith('dzialy') ? 'dzial-' + wez(d.foto.replace(/zdjecie$/, 'nazwa')) : d.foto.startsWith('glos') ? 'glosowanie' : 'glowne', z => wstaw(d.foto, z));
+  else if (d.foto) podmien(d.foto.startsWith('dzialy') ? 'dzial-' + wez(d.foto.replace(/zdjecie$/, 'nazwa')) : d.foto === 'ust.logo' ? 'logo' : strony[nrStrony].id || 'glowna', z => wstaw(d.foto, z));
+  else if (d.bezfoto) { wstaw(d.bezfoto, ''); rysuj(); zmiana(); }
+  else if (d.strona) { nrStrony = +d.strona; rysuj(); }
+  else if (d.sekcja) wyborSekcji(+d.sekcja);
+  else if (d.dodaj) {
+    const [k, typ] = d.dodaj.split('|');
+    wez(k).push({ przycisk: { tekst: 'Nowy przycisk', link: '/katalog/' }, karta: { nazwa: 'Nowa karta', opis: '', zdjecie: '', link: '' }, wiadomosc: { tekst: 'Nowa wiadomość', przycisk: 'Zobacz', link: '', widoczna: true }, zakladka: { tekst: 'Nowa zakładka', link: '/katalog/' } }[typ]);
+    rysuj(); zmiana();
+  }
   else if (d.przesun) { const k = d.przesun.split('.'), o = +k.pop(), i = +k.pop(), l = wez(k.join('.')); l.splice(i + o, 0, ...l.splice(i, 1)); rysuj(); zmiana(); }
   else if (d.usun) {
     const k = d.usun.split('.'), i = +k.pop(), l = wez(k.join('.')), n = k[0] === 'dzialy' ? produkty.filter(p => p.dzial === l[i].id).length : 0;
     if (n) return alert(`W dziale „${l[i].nazwa}” są produkty (${n}). Najpierw przenieś je do innego działu albo usuń.`);
-    if (confirm(`Usunąć „${l[i].nazwa}”?`)) { l.splice(i, 1); rysuj(); zmiana(); }
+    const opis = l[i].typ ? `sekcję „${TYPY[l[i].typ]?.[0] || ''}${l[i].tytul ? ': ' + l[i].tytul : ''}”` : `„${l[i].nazwa || l[i].tekst || 'ten element'}”`;
+    if (confirm(`Usunąć ${opis}?`)) { const [x] = l.splice(i, 1); if (k[0] === 'dzialy') odlacz(`/${x.id}/`); rysuj(); zmiana(); }
   }
   else switch (d.akcja) {
     case 'wiecej': limit += 24; return lista();
@@ -290,13 +377,28 @@ document.addEventListener('click', ev => {
     }
     case 'nowy-dzial': {
       const nazwa = prompt('Nazwa nowego działu:')?.trim(); if (!nazwa) return;
-      const s = slug(nazwa), zajete = ['katalog', 'glosowanie', 'produkt', 'admin', 'zdjecia', 'fonts', ...dzialy.map(x => x.id)];
-      let id = s; for (let i = 2; zajete.includes(id); i++) id = `${s}-${i}`;
-      dzialy.push({ id, nazwa, opis: '', zdjecie: '' }); rysuj(); return zmiana();
+      dzialy.push({ id: wolnyAdres(nazwa), nazwa, opis: '', zdjecie: '' }); rysuj(); return zmiana();
     }
-    case 'nowy-projekt': glos.projekty.push({ nazwa: 'Nowy projekt', opis: '', zdjecie: '' }); rysuj(); return zmiana();
+    case 'nowa-strona': {
+      const nazwa = prompt('Nazwa nowej strony:')?.trim(); if (!nazwa) return;
+      const id = wolnyAdres(nazwa);
+      strony.push({ id, nazwa, bloki: [{ ...TYPY.tekst[2](), tytul: nazwa }] }); nrStrony = strony.length - 1;
+      if (confirm(`Dodać „${nazwa}” także do menu u góry?`)) ust.menu.push({ tekst: nazwa, link: `/${id}/` });
+      rysuj(); return zmiana();
+    }
+    case 'nazwa-strony': {
+      const st = strony[nrStrony], n = prompt('Nowa nazwa strony:', st.nazwa)?.trim(); if (!n || n === st.nazwa) return;
+      for (const m of ust.menu) if (m.link === `/${st.id}/` && m.tekst === st.nazwa) m.tekst = n;
+      st.nazwa = n; rysuj(); return zmiana();
+    }
+    case 'usun-strone': {
+      const st = strony[nrStrony];
+      if (!confirm(`Usunąć stronę „${st.nazwa}”? Znikną też prowadzące do niej zakładki i przyciski, a wiadomości z linkiem do niej zostaną ukryte.`)) return;
+      strony.splice(nrStrony, 1); odlacz(`/${st.id}/`); nrStrony = 0; rysuj(); return zmiana();
+    }
+    case 'kolory': ust.kolor_glowny = '#f08a1c'; ust.kolor_tla = '#dfe8e3'; rysuj(); return zmiana();
     case 'publikuj': {
-      const puste = [[ust.naglowek, 'duży nagłówek'], [ust.email, 'e-mail'], [ust.nazwa, 'nazwa strony'], ...dzialy.map(x => [x.nazwa, 'nazwa działu']), ...glos.projekty.map(x => [x.nazwa, 'nazwa projektu w głosowaniu'])].find(([v]) => !String(v || '').trim());
+      const puste = [[ust.email, 'e-mail (Ustawienia)'], [ust.nazwa, 'nazwa strony (Ustawienia)'], ...dzialy.map(x => [x.nazwa, 'nazwa działu']), ...ust.menu.map(x => [x.tekst, 'nazwa zakładki w menu'])].find(([v]) => !String(v || '').trim());
       return puste ? alert(`Uzupełnij puste pole: ${puste[1]}.`) : opublikuj();
     }
     case 'odrzuc': if (confirm('Odrzucić wszystkie niezapisane zmiany?')) start();

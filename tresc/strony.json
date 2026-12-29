@@ -1,0 +1,70 @@
+{
+  "strony": [
+    {
+      "id": "",
+      "nazwa": "Strona główna",
+      "bloki": [
+        {
+          "typ": "baner",
+          "tytul": "Makiety z druku 3D do RPG, dioram i bitewniaków",
+          "tekst": "Domki, ruiny, skałki, drzewa i rolery teksturowe. Kupisz je na OLX albo Allegro Lokalnie.",
+          "zdjecie": "/zdjecia/piekielna-gora-1.webp",
+          "przyciski": [
+            {
+              "tekst": "Zobacz katalog",
+              "link": "/katalog/"
+            },
+            {
+              "tekst": "Napisz do mnie",
+              "link": "email"
+            }
+          ]
+        },
+        {
+          "typ": "dzialy",
+          "tytul": "Działy"
+        },
+        {
+          "typ": "kontakt"
+        }
+      ]
+    },
+    {
+      "id": "glosowanie",
+      "nazwa": "Głosowanie",
+      "bloki": [
+        {
+          "typ": "tekst",
+          "tytul": "Co wydrukować następne?",
+          "tekst": "Projekt, który zbierze ponad 20 głosów na tak, wystawię na OLX i Allegro Lokalnie.",
+          "zdjecie": "",
+          "kolor": false,
+          "przyciski": [
+            {
+              "tekst": "Oddaj głos w formularzu",
+              "link": "https://docs.google.com/forms/d/e/1FAIpQLSeweMzaM4Ib5uDdXdGKKvJZYbeVPHfBqY0I3yRmk_8WbTZdqw/viewform"
+            }
+          ]
+        },
+        {
+          "typ": "karty",
+          "tytul": "",
+          "karty": [
+            {
+              "nazwa": "Bunkier Filia Ferrum",
+              "opis": "Dwa rodzaje bunkrów: z wyrzutnią rakiet i bez.\nWymiary bez wyrzutni: 186 × 189 × 105 mm.\nZ wyrzutnią zmienia się tylko wysokość: około 152 mm.",
+              "zdjecie": "/zdjecia/glosowanie-bunkier.webp",
+              "link": ""
+            },
+            {
+              "nazwa": "Eastlingham: podstawowy zestaw wioski chłopskiej",
+              "opis": "Domki większe i mniejsze, palisady itp.",
+              "zdjecie": "/zdjecia/glosowanie-eastlingham.webp",
+              "link": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

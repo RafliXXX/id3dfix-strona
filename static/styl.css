@@ -1,4 +1,4 @@
-:root{color-scheme:light;--pom:#f08a1c;--ciemny:#1d1f20;--tekst:#1d1f20;--szary:#5b6063;--linia:#d9dbd9;--tlo:#fff;--szalwia:#dfe8e3}
+:root{color-scheme:light;--pom:#f08a1c;--ciemny:#1d1f20;--tekst:#1d1f20;--szary:#5b6063;--linia:#d9dbd9;--tlo:#fff;--szalwia:#dfe8e3;--na-pom:#1d1f20;--od-pom:#fff;--na-tlo:#1d1f20;--od-tlo:#fff;--akcent:#f08a1c;--mieszanie:multiply}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:24px}
 body{margin:0;background:var(--tlo);color:var(--tekst);font:17px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
@@ -11,16 +11,16 @@ a{color:inherit}
 header,footer,.pasek,.hero,.blok,.zamow,.produkt{padding-inline:max(16px,4vw,calc((100vw - 1240px)/2))}
 .pasek{background:var(--szalwia);padding-block:8px;text-align:center}.pasek a{font-weight:600;padding:10px 6px}
 header{background:var(--ciemny);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px 24px;padding-block:10px;flex-wrap:wrap}
-.logo img{width:170px;height:auto}
-header nav{display:flex;gap:4px;margin-inline:-10px}
-header nav a{padding:10px;text-decoration:none;font-weight:600}header nav a:hover,header nav [aria-current]{color:var(--pom)}
+.logo img{height:52px;width:auto;max-width:240px;object-fit:contain}
+header nav{display:flex;flex-wrap:wrap;gap:4px;margin-inline:-10px}
+header nav a{padding:10px;text-decoration:none;font-weight:600}header nav a:hover,header nav [aria-current]{color:var(--akcent)}header nav a[aria-current]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 18px;border:2px solid var(--ciemny);border-radius:4px;font:600 17px/1.2 Barlow,sans-serif;text-decoration:none;background:none;color:var(--ciemny);cursor:pointer;overflow-wrap:anywhere}
 .btn:hover{background:var(--ciemny);color:#fff}.mocny{background:var(--ciemny);color:#fff}.mocny:hover{background:#3a3e40}
 .akcje{display:flex;flex-wrap:wrap;gap:12px}
 .hero{background:var(--pom);display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:center;overflow:hidden;height:clamp(440px,64vh,640px)}
 .hero h1{font-size:clamp(42px,5.6vw,72px);line-height:.98}
 .hero p{font-size:20px;margin:18px 0 26px;max-width:38ch}
-.hero img{mix-blend-mode:multiply;height:clamp(440px,64vh,640px);width:100%;object-fit:contain;object-position:50% 100%}
+.hero img{mix-blend-mode:var(--mieszanie);height:clamp(440px,64vh,640px);width:100%;object-fit:contain;object-position:50% 100%}
 .blok{padding-block:clamp(36px,5vw,72px)}.blok>h2{margin-bottom:22px}.siatka+h2{margin-top:52px}
 .lead{font-size:20px;color:var(--szary);margin:12px 0 28px}
 .kafle{display:grid;grid-template-columns:repeat(3,1fr);gap:36px 24px}
@@ -37,16 +37,23 @@ header nav a{padding:10px;text-decoration:none;font-weight:600}header nav a:hove
 .filtry input{width:100%;max-width:520px;height:50px;padding:0 14px;font:inherit;border:2px solid var(--ciemny);border-radius:4px;background:#fff;color:inherit}
 .chipy{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 12px}
 .chipy button{min-height:44px;padding:6px 14px;border:1px solid #8b9093;border-radius:22px;background:#fff;color:inherit;font:600 16px Barlow,sans-serif;cursor:pointer}
-.chipy [aria-pressed=true]{background:var(--pom);border-color:var(--pom)}
+.chipy [aria-pressed=true]{background:var(--pom);border-color:var(--pom);color:var(--na-pom)}
 #wynik{color:var(--szary)}#wiecej{margin:36px auto 0;display:flex}#wiecej[hidden]{display:none}
 .produkt{display:grid;grid-template-columns:1.5fr 1fr;gap:28px 48px;padding-block:clamp(20px,3vw,44px) 12px;align-items:start}
 #duze img{width:100%;height:min(68vh,640px);object-fit:contain;background:#eceeed;border-radius:4px}
 .galeria ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
 .galeria li img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:3px}.galeria [aria-current] img{outline:3px solid var(--pom)}
 .opis{display:grid;gap:16px}.opis .wroc{font-weight:600;color:var(--szary)}
-.projekty{display:grid;grid-template-columns:1fr 1fr;gap:40px 28px;margin-top:40px}.projekty img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px}.projekty h2{margin:16px 0 8px}
+.projekty{display:grid;grid-template-columns:1fr 1fr;gap:40px 28px}.projekty img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px}.projekty h3{font-size:clamp(24px,3vw,32px);margin:16px 0 8px}
 footer{background:var(--ciemny);color:#fff;padding-block:40px;display:grid;grid-template-columns:1.2fr 2fr auto;gap:24px 48px}
-footer div{display:grid;align-content:start}footer nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-content:start}footer a{padding-block:9px;text-decoration:none}footer a:hover{color:var(--pom)}
+footer div{display:grid;align-content:start}footer nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-content:start}footer a{padding-block:9px;text-decoration:none}footer a:hover{color:var(--akcent)}
 @media(max-width:960px){.siatka{grid-template-columns:repeat(3,1fr)}.kafle{grid-template-columns:1fr 1fr}.produkt{grid-template-columns:1fr}}
 @media(max-width:640px){.siatka{grid-template-columns:1fr 1fr;gap:26px 14px}.karta h3{font-size:20px}.sklepy{display:grid}.hero{height:auto;grid-template-columns:1fr;padding-top:32px;gap:0}.hero img{height:300px}.projekty,footer{grid-template-columns:1fr}.kafle{gap:26px 14px}.kafle h3{font-size:23px}.kafle p{font-size:15px}}
 .edytuj{position:fixed;right:16px;bottom:16px;z-index:3;border-color:#fff}
+.hero{--fg:var(--na-pom);--od:var(--od-pom);color:var(--fg)}.pasek,.zamow,.kolor{--fg:var(--na-tlo);--od:var(--od-tlo);color:var(--fg)}
+:is(.hero,.zamow,.kolor) .btn{border-color:var(--fg);color:var(--fg)}:is(.hero,.zamow,.kolor) :is(.mocny,.btn:hover){background:var(--fg);color:var(--od)}
+.pasek+.pasek{border-top:1px solid color-mix(in srgb,var(--fg) 25%,transparent)}
+.kolor{background:var(--szalwia)}.tekst{display:grid;gap:28px 48px;align-items:center}.tekst p{margin-top:14px;font-size:19px}.tekst .akcje{margin-top:24px}.tekst img{width:100%;border-radius:4px}
+.zfoto{grid-template-columns:1fr 1fr}.blok:not(.kolor)+.blok:not(.kolor){padding-top:0}.blok>h1{margin-bottom:22px}.blok>h1:has(+.lead){margin-bottom:0}
+.ukryte{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}footer p{margin:6px 0}
+@media(max-width:640px){.zfoto{grid-template-columns:1fr}}

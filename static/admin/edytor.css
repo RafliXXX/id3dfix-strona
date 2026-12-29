@@ -1,21 +1,20 @@
 body{padding-bottom:110px}
 #zakladki button{background:none;border:0;color:#fff;font:600 17px Barlow,sans-serif;padding:12px 10px;min-height:44px;cursor:pointer;border-bottom:3px solid transparent}
-#zakladki [aria-current]{border-color:var(--pom);color:var(--pom)}
+#zakladki [aria-current]{border-color:var(--akcent);color:var(--akcent)}
 .wsk{background:var(--szalwia);padding:12px 16px;border-radius:4px;margin:14px 0 0;max-width:none}
-[contenteditable]{outline:2px dashed rgba(29,31,32,.4);outline-offset:5px;border-radius:2px;cursor:text;min-width:60px;min-height:1.1em}
-[contenteditable]:hover{outline-color:#0b5fc4}[contenteditable]:focus{outline:3px solid #0b5fc4;background:#fff}
+[contenteditable]{outline:2px dashed color-mix(in srgb,currentColor 45%,transparent);outline-offset:5px;border-radius:2px;cursor:text;min-width:60px;min-height:1.1em}
+[contenteditable]:hover{outline-color:#0b5fc4}[contenteditable]:focus{outline:3px solid #0b5fc4;background:#fff;color:#1d1f20}
 [contenteditable]:empty::before{content:attr(data-pusty);color:#5b6063}
 .foto{position:relative;display:block;width:100%;padding:0;border:0;background:none;cursor:pointer;font:inherit;color:inherit}
 .foto>span{position:absolute;left:10px;bottom:10px;background:var(--ciemny);color:#fff;padding:8px 14px;border-radius:4px;font-weight:600;font-size:15px}
 .foto:hover>span{background:#0b5fc4}
-.hero .foto{height:100%}
 .pasek{display:flex;justify-content:center;align-items:center;gap:22px;flex-wrap:wrap}
 .karta .foto{text-align:left}.karta .foto h3{margin:12px 0 4px}.karta p{color:var(--szary);font-size:15px}
 .dodaj{display:grid;place-items:center;align-content:center;gap:4px;width:100%;aspect-ratio:4/3;border:2px dashed #8b9093;border-radius:4px;background:#fff;color:inherit;font:600 18px Barlow,sans-serif;cursor:pointer}
 .dodaj b{font-size:40px;line-height:1;font-weight:400}.dodaj:hover{border-color:#0b5fc4;color:#0b5fc4}
 .maly{min-height:44px;padding:6px 12px;font-size:15px;border-width:1px}.zle{color:#a3150b;border-color:#a3150b}.zle:hover{background:#a3150b;color:#fff}
 .rzad{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-.znak{display:inline-block;background:var(--pom);padding:2px 8px;border-radius:3px;font-size:14px;font-weight:600;position:absolute;top:8px;left:8px}
+.znak{display:inline-block;background:var(--pom);color:var(--na-pom);padding:2px 8px;border-radius:3px;font-size:14px;font-weight:600;position:absolute;top:8px;left:8px}
 .pole{display:grid;gap:6px;margin-top:22px}.pole>span,fieldset legend{font-weight:600}.pole small{color:var(--szary);font-size:15px}
 .pole input,.pole textarea,.logowanie input{width:100%;min-height:50px;padding:10px 14px;font:inherit;border:2px solid var(--ciemny);border-radius:4px;background:#fff;color:inherit}
 .pole textarea{min-height:110px;resize:vertical}
@@ -30,6 +29,18 @@ fieldset{border:0;padding:0;margin:22px 0 0}fieldset .chipy{margin:8px 0 0}
 .zdjecia .rzad{gap:4px;margin-top:4px;flex-wrap:nowrap}.zdjecia .rzad button{flex:1;padding:4px}
 .zdjecia .ciagniete{opacity:.4}.zdjecia.nad,.dodaj.nad{outline:3px solid #0b5fc4}
 #dol{position:fixed;inset:auto 0 0;z-index:5;background:var(--ciemny);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;padding:14px max(16px,4vw)}
-#dol[hidden]{display:none}#dol .btn{border-color:#8b9093;color:#fff}#dol .glowny{background:var(--pom);border-color:var(--pom);color:var(--ciemny)}#dol .btn:disabled{opacity:.5;cursor:default}
+#dol[hidden]{display:none}#dol .btn{border-color:#8b9093;color:#fff}#dol .glowny{background:var(--pom);border-color:var(--pom);color:var(--na-pom)}#dol .btn:disabled{opacity:.5;cursor:default}
 .logowanie>*{max-width:640px}.logowanie ol{padding-left:22px;display:grid;gap:10px;margin:20px 0}.logowanie form{display:grid;gap:12px}
 @media(max-width:640px){.zdjecia{grid-template-columns:1fr 1fr}#dol .btn{flex:1}}
+.hero{height:auto;min-height:440px;padding-block:32px}.hero .dodaj,.kolor .dodaj{color:#1d1f20}
+.zfotem{position:relative}.bezfoto{position:absolute;right:10px;bottom:10px;background:#fff;color:#a3150b!important;border-color:#a3150b!important}
+.link{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}.link select,.link input{min-height:44px;padding:6px 10px;font:inherit;font-size:16px;border:1px solid #8b9093;border-radius:4px;background:#fff;color:#1d1f20;max-width:100%}
+.ptaszek{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}.ptaszek input{width:22px;height:22px}
+.guziki{display:grid;gap:12px;justify-items:start;margin-top:22px}.guzik{background:#fff;color:#1d1f20;padding:12px;border-radius:4px;border:1px solid var(--linia);display:grid;gap:8px;justify-items:start;--fg:#1d1f20;--od:#fff}
+.guziki .btn,.guzik .btn{background:#fff;color:#1d1f20;border-color:#8b9093}.guziki .zle{color:#a3150b;border-color:#a3150b}
+.sekcja{border-block:2px solid var(--ciemny)}.sterowanie{background:var(--ciemny);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px max(16px,4vw,calc((100vw - 1240px)/2))}.sterowanie .btn{color:#fff;border-color:#8b9093}.sterowanie .zle{color:#ffb4a8;border-color:#ffb4a8}
+.sekcja .blok{padding-block:clamp(28px,4vw,56px)!important}.wstawka{display:flex;justify-content:center;padding:14px}
+.wiersze{display:grid;gap:14px;margin:18px 0}.wiersze li{border:1px solid var(--linia);border-radius:4px;padding:14px}.wiersze .pasek{padding-inline:12px;border-radius:4px}.wiersze .rzad{gap:10px 16px}.wiersze .rzad>strong{min-width:150px;font-size:19px}
+.typy{display:grid;gap:12px}.typy button{display:grid;gap:2px;text-align:left;padding:18px;border:1px solid #8b9093;border-radius:4px;background:#fff;color:inherit;font:inherit;cursor:pointer}.typy button:hover{border-color:#0b5fc4;background:#eef4fb}.typy strong{font-size:20px}.typy span{color:var(--szary)}
+.ustawienia{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:40px 48px;margin-top:28px}.logopole{background:var(--ciemny);padding:14px;border-radius:4px}.logopole img{height:52px;object-fit:contain}
+.pole input[type=color]{padding:4px;width:90px;cursor:pointer}
