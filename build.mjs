@@ -6,7 +6,8 @@ import { e, formatuj, bezFormatu, barwy, film, cena, DOSTEPNOSC } from './static
 
 const root = import.meta.dirname, dist = join(root, 'dist');
 const base = (process.env.BASE_PATH || '').replace(/\/$/, '');
-const site = (process.env.SITE_URL || '').replace(/\/$/, '');
+// Zawsze https: zanim GitHub włączy wymuszanie HTTPS, podaje adres z http.
+const site = (process.env.SITE_URL || '').replace(/\/$/, '').replace(/^http:/, 'https:');
 const json = p => JSON.parse(readFileSync(join(root, 'tresc', p), 'utf8'));
 const u = json('ustawienia.json'), { dzialy } = json('dzialy.json'), { strony: podstrony } = json('strony.json');
 const glowna = podstrony.find(p => !p.id), zdjecieGlowne = glowna.bloki.find(b => b.typ === 'baner')?.zdjecie || dzialy.find(d => d.zdjecie)?.zdjecie || '';
