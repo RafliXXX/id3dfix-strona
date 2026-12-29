@@ -49,3 +49,4 @@ footer{background:var(--ciemny);color:#fff;padding-block:40px;display:grid;grid-
 footer div{display:grid;align-content:start}footer nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-content:start}footer a{padding-block:9px;text-decoration:none}footer a:hover{color:var(--pom)}
 @media(max-width:960px){.siatka{grid-template-columns:repeat(3,1fr)}.kafle{grid-template-columns:1fr 1fr}.produkt{grid-template-columns:1fr}}
 @media(max-width:640px){.siatka{grid-template-columns:1fr 1fr;gap:26px 14px}.karta h3{font-size:20px}.sklepy{display:grid}.hero{height:auto;grid-template-columns:1fr;padding-top:32px;gap:0}.hero img{height:300px}.projekty,footer{grid-template-columns:1fr}.kafle{gap:26px 14px}.kafle h3{font-size:23px}.kafle p{font-size:15px}}
+.edytuj{position:fixed;right:16px;bottom:16px;z-index:3;border-color:#fff}

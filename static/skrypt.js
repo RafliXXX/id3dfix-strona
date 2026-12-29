@@ -38,4 +38,9 @@
     for (const x of mini) x.toggleAttribute('aria-current', false);
     a.setAttribute('aria-current', 'true');
   });
+
+  // Zalogowany w edytorze właściciel widzi na stronie skrót do edycji.
+  let zalogowany = false;
+  try { zalogowany = !!localStorage.getItem('id3dfix-token'); } catch {}
+  if (zalogowany) document.body.insertAdjacentHTML('beforeend', `<a class="btn mocny edytuj" href="${document.body.dataset.edytor}">Edytuj</a>`);
 }

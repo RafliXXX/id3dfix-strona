@@ -49,7 +49,7 @@ ${site ? `<link rel="canonical" href="${e(site + encodeURI(sciezka))}">${obraz ?
 <link rel="stylesheet" href="${url('/styl.css')}">
 <script src="${url('/skrypt.js')}" defer></script>
 </head>
-<body>
+<body data-edytor="${url(sciezka.startsWith('/produkt/') ? `/admin/#produkt/${sciezka.split('/')[2]}` : '/admin/')}">
 <a class="skip" href="#tresc">Przejdź do treści</a>
 ${u.pasek_tekst ? `<div class="pasek">${e(u.pasek_tekst)}${u.pasek_link ? ` <a href="${url(u.pasek_link)}">${e(u.pasek_przycisk || 'Zobacz')}</a>` : ''}</div>` : ''}
 <header>
@@ -76,6 +76,7 @@ const zamow = `<section class="zamow"><div><h2>${e(u.zamow_tytul)}</h2>${akapity
 
 rmSync(dist, { recursive: true, force: true });
 cpSync(join(root, 'static'), dist, { recursive: true });
+zapisz('wersja.json', JSON.stringify({ commit: process.env.GITHUB_SHA || '' })); // edytor sprawdza po tym, czy zmiany są już na stronie
 
 strona('/', {
   tytul: `${u.nazwa} – ${u.naglowek}`,

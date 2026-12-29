@@ -4,7 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Panel edycji</title>
+<title>Edycja strony</title>
+<link rel="icon" href="../ikona.png">
+<link rel="stylesheet" href="../fonts.css">
+<link rel="stylesheet" href="../styl.css">
+<link rel="stylesheet" href="edytor.css">
+<script src="edytor.js" type="module"></script>
 </head>
-<body><script src="sveltia-cms.js"></script></body>
+<body>
+<header>
+<a class="logo" href="../"><img src="../logo.webp" alt="Przejdź na stronę" width="678" height="207"></a>
+<nav id="zakladki" aria-label="Co edytujesz" hidden></nav>
+</header>
+<main id="widok"><p class="blok">Wczytuję…</p></main>
+<div id="dol" role="status" hidden></div>
+<dialog id="okno" aria-labelledby="okno-tytul"></dialog>
+<input type="file" id="plik" accept="image/*" hidden>
+</body>
 </html>
