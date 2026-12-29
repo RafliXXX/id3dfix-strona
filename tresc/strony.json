@@ -21,6 +21,12 @@
           ]
         },
         {
+          "typ": "produkty",
+          "tytul": "Polecane",
+          "dzial": "*",
+          "ile": 8
+        },
+        {
           "typ": "dzialy",
           "tytul": "Działy"
         },

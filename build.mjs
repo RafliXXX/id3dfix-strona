@@ -2,7 +2,7 @@
 // BASE_PATH: np. "/id3dfix" dopóki strona nie ma własnej domeny. SITE_URL: pełny adres strony.
 import { readFileSync, readdirSync, mkdirSync, writeFileSync, rmSync, cpSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { e, formatuj, bezFormatu, barwy, film, cena, DOSTEPNOSC } from './static/wspolne.mjs';
+import { e, formatuj, bezFormatu, barwy, film, cena, DOSTEPNOSC, CECHY, doSekcji } from './static/wspolne.mjs';
 
 const root = import.meta.dirname, dist = join(root, 'dist');
 const base = (process.env.BASE_PATH || '').replace(/\/$/, '');
@@ -36,7 +36,7 @@ function zapisz(sciezka, tresc) {
   mkdirSync(dirname(plik), { recursive: true });
   writeFileSync(plik, tresc);
 }
-function strona(sciezka, { tytul, opis = u.opis, obraz = zdjecieGlowne, body, indeks = true }) {
+function strona(sciezka, { tytul, opis = u.opis, obraz = zdjecieGlowne, body, indeks = true, dane }) {
   if (indeks) strony.push(sciezka);
   const link = (l, t) => href(l) && t ? `<a href="${href(l)}"${cel(l)}${l === sciezka ? ' aria-current="page"' : ''}>${e(t)}</a>` : '';
   zapisz(sciezka.endsWith('/') ? sciezka + 'index.html' : sciezka, `<!doctype html>
@@ -55,6 +55,7 @@ ${site ? `<link rel="canonical" href="${e(site + encodeURI(sciezka))}">${obraz ?
 <link rel="icon" href="${url('/ikona.png')}">
 <link rel="stylesheet" href="${url('/fonts.css')}?v=${wersja}">
 <link rel="stylesheet" href="${url('/styl.css')}?v=${wersja}">
+${dane && site ? `<script type="application/ld+json">${JSON.stringify(dane).replace(/</g, '\\u003c')}</script>` : ''}
 <style>${styl}</style>
 <script>{let t='${tryb}';try{t=localStorage.getItem('tryb')||t}catch{}document.documentElement.dataset.tryb=t==='auto'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):t}</script>
 <script src="${url('/skrypt.js')}?v=${wersja}" defer></script>
@@ -97,7 +98,7 @@ const bloki = {
   tekst: (b, h) => `<section class="blok${b.kolor ? ' kolor' : ''}"><div class="tekst${b.zdjecie ? ' zfoto' : ''}"><div>${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}${akapity(b.tekst)}${przyciski(b.przyciski)}</div>${obrazek(b.zdjecie, b.tytul)}</div></section>`,
   karty: (b, h) => `<section class="blok">${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}<ul class="projekty">${(b.karty || []).map(k => `<li>${obrazek(k.zdjecie, k.nazwa)}${k.nazwa ? `<h3>${href(k.link) ? `<a href="${href(k.link)}"${cel(k.link)}>${e(k.nazwa)}</a>` : e(k.nazwa)}</h3>` : ''}${akapity(k.opis)}</li>`).join('')}</ul></section>`,
   dzialy: (b, h) => `<section class="blok">${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}${kafle}</section>`,
-  produkty: (b, h) => `<section class="blok">${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}${siatka(produkty.filter(p => !b.dzial || p.dzial === b.dzial).slice(0, Math.max(1, +b.ile || 4)))}</section>`,
+  produkty: (b, h) => !doSekcji(b, produkty).length ? '' : `<section class="blok">${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}${siatka(doSekcji(b, produkty))}</section>`,
   galeria: (b, h) => !(b.zdjecia || []).some(z => z.zdjecie) ? '' : `<section class="blok">${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}<ul class="fotki">${(b.zdjecia || []).filter(z => z.zdjecie).map(z => `<li><a href="${url(z.zdjecie)}" data-lupa="${e(z.podpis)}"><img src="${url(z.zdjecie)}" alt="${e(z.podpis || 'Zdjęcie z galerii')}" loading="lazy"></a>${z.podpis ? `<p>${e(z.podpis)}</p>` : ''}</li>`).join('')}</ul></section>`,
   film: (b, h) => film(b.adres) ? `<section class="blok">${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}${akapity(b.tekst)}<div class="film" data-film="${film(b.adres)}"><a class="btn mocny" href="https://www.youtube.com/watch?v=${film(b.adres)}" target="_blank" rel="noopener">Odtwórz film z YouTube</a></div></section>` : '',
   pytania: (b, h) => !(b.pytania || []).some(p => p.pytanie) ? '' : `<section class="blok">${b.tytul ? `<${h}>${e(b.tytul)}</${h}>` : ''}<div class="pytania">${(b.pytania || []).filter(p => p.pytanie).map(p => `<details><summary>${e(p.pytanie)}</summary>${akapity(p.odpowiedz)}</details>`).join('')}</div></section>`,
@@ -127,13 +128,28 @@ for (const d of dzialy) {
   });
 }
 
+// Dane dla wyszukiwarek. Google wymaga ceny w danych produktu, więc bez niej podajemy tylko położenie strony.
+const cechy = p => Object.entries(CECHY).filter(([k]) => p[k]);
+const STAN_GOOGLE = { '': 'InStock', zamowienie: 'MadeToOrder', brak: 'OutOfStock' };
+function daneProduktu(p, opis) {
+  const adres = s => site + encodeURI(s);
+  const sciezka = { '@type': 'BreadcrumbList', itemListElement: [[u.katalog_tytul || 'Katalog', '/katalog/'], [nazwaDzialu(p.dzial), `/${p.dzial}/`], [p.nazwa, `/produkt/${p.slug}/`]].map(([name, s], i) => ({ '@type': 'ListItem', position: i + 1, name, item: adres(s) })) };
+  const produkt = cena(p.cena) && {
+    '@type': 'Product', name: p.nazwa, description: opis, image: (p.zdjecia || []).map(adres), material: p.material || undefined, size: p.wymiary || undefined,
+    additionalProperty: p.skala ? [{ '@type': 'PropertyValue', name: CECHY.skala, value: p.skala }] : undefined,
+    offers: { '@type': 'Offer', price: String(p.cena).trim().replace(',', '.'), priceCurrency: 'PLN', availability: `https://schema.org/${STAN_GOOGLE[p.dostepnosc || ''] || 'InStock'}`, url: adres(`/produkt/${p.slug}/`) },
+  };
+  return { '@context': 'https://schema.org', '@graph': [sciezka, produkt].filter(Boolean) };
+}
+
 for (const p of produkty) {
+  const opis = bezFormatu(p.opis) || [`${p.nazwa}: makieta z druku 3D`, nazwaDzialu(p.dzial), ...cechy(p).map(([k, n]) => `${n}: ${p[k]}`)].join('. ') + '.';
   const z = p.zdjecia || [], inne = produkty.filter(x => x.dzial === p.dzial && x !== p), i = produkty.filter(x => x.dzial === p.dzial).indexOf(p);
   const dalej = [...inne.slice(i), ...inne.slice(0, i)].slice(0, 4);
   strona(`/produkt/${p.slug}/`, {
-    tytul: `${p.nazwa} – ${u.nazwa}`, opis: p.opis || `${p.nazwa}: makieta z druku 3D. ${nazwaDzialu(p.dzial)}.`, obraz: z[0],
+    tytul: `${p.nazwa} – ${u.nazwa}`, opis, dane: daneProduktu(p, opis), obraz: z[0],
     body: `<article class="produkt"><div class="galeria">${z[0] ? `<a id="duze" href="${url(z[0])}"><img src="${url(z[0])}" alt="${e(p.nazwa)}"></a>` : ''}${z.length > 1 ? `<ul>${z.map((s, n) => `<li><a href="${url(s)}"${n ? '' : ' aria-current="true"'}><img src="${url(s)}" alt="${e(p.nazwa)}, zdjęcie ${n + 1}" loading="lazy" width="120" height="90"></a></li>`).join('')}</ul>` : ''}</div>
-<div class="opis"><a class="wroc" href="${url(`/${p.dzial}/`)}">${e(nazwaDzialu(p.dzial))}</a>${p.etykieta ? `<b class="etykieta">${e(p.etykieta)}</b>` : ''}<h1>${e(p.nazwa)}</h1>${stan(p)}<div class="tresc-opisu">${akapity(p.opis)}</div>${akapity(u.oferta_tekst)}<div class="akcje">${sklepy(p) || ''}${u.oferta_przycisk ? `<a class="btn" href="${mail}?subject=${e(encodeURIComponent(p.nazwa))}">${e(u.oferta_przycisk)}</a>` : ''}</div><button type="button" class="link-btn" id="udostepnij" hidden>Udostępnij</button></div></article>
+<div class="opis"><a class="wroc" href="${url(`/${p.dzial}/`)}">${e(nazwaDzialu(p.dzial))}</a>${p.etykieta ? `<b class="etykieta">${e(p.etykieta)}</b>` : ''}<h1>${e(p.nazwa)}</h1>${stan(p)}<div class="tresc-opisu">${akapity(p.opis)}</div>${cechy(p).length ? `<dl class="cechy">${cechy(p).map(([k, n]) => `<div><dt>${n}</dt><dd>${e(p[k])}</dd></div>`).join('')}</dl>` : ''}${akapity(u.oferta_tekst)}<div class="akcje">${sklepy(p) || ''}${u.oferta_przycisk ? `<a class="btn" href="${mail}?subject=${e(encodeURIComponent(p.nazwa))}">${e(u.oferta_przycisk)}</a>` : ''}</div><button type="button" class="link-btn" id="udostepnij" hidden>Udostępnij</button></div></article>
 ${dalej.length ? `<section class="blok"><h2>Z tego samego działu</h2>${siatka(dalej)}</section>` : ''}`,
   });
 }

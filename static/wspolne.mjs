@@ -41,4 +41,9 @@ export const bezFormatu = t => String(t ?? '').replace(/\[([^\]\n]+)\]\([^\s)]+\
 
 export const film = a => /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/.exec(a || '')?.[1] || '';
 export const DOSTEPNOSC = { '': 'Dostępny', zamowienie: 'Na zamówienie', brak: 'Chwilowo niedostępny' };
+// Cechy produktu pokazywane w tabelce pod opisem: klucz w pliku i nazwa.
+export const CECHY = { wymiary: 'Wymiary', skala: 'Skala', material: 'Materiał' };
+// Produkty do sekcji „Wybrane produkty”: '*' = zaznaczone jako polecane, inaczej dział lub cały katalog.
+export const POLECANE = '*';
+export const doSekcji = (b, l) => l.filter(p => b.dzial === POLECANE ? p.polecany : !b.dzial || p.dzial === b.dzial).slice(0, Math.max(1, +b.ile || 4));
 export const cena = c => /^\d+([.,]\d{1,2})?$/.test(String(c ?? '').trim()) ? `${String(c).trim().replace('.', ',')} zł` : '';

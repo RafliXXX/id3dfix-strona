@@ -1,5 +1,5 @@
 // Edytor strony. Czyta i zapisuje pliki z tresc/ prosto w repozytorium na GitHubie.
-import { e, formatuj, barwy as zmienneBarw, film, cena, CZCIONKI, DOSTEPNOSC } from '../wspolne.mjs?v=1';
+import { e, formatuj, barwy as zmienneBarw, film, cena, CZCIONKI, DOSTEPNOSC, CECHY, POLECANE, doSekcji } from '../wspolne.mjs?v=2';
 const REPO = { owner: 'RafliXXX', name: 'id3dfix-strona', branch: 'main' };
 const KLUCZ = 'id3dfix-token';
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -12,6 +12,7 @@ let token = localStorage.getItem(KLUCZ), glowa, zapisane, zdjeciaRepo;
 let zlyKlucz = false;                      // zapis odrzucony z powodu klucza
 let ust, dzialy, strony, produkty;          // edytowana treść
 let zakladka = 'produkty', nrStrony = 0, filtr = '', szukane = '', limit = 24, stan = '';
+let tabela = localStorage.getItem('id3dfix-tabela') === '1', braki = '';
 const nowe = new Map();                    // ścieżka zdjęcia -> { blob, url }
 
 /* ---------- GitHub ---------- */
@@ -114,6 +115,8 @@ const b64 = blob => new Promise((ok, zle) => { const r = new FileReader(); r.onl
 
 async function opublikuj() {
   zapamietaj();
+  const zla = produkty.find(p => p.cena && !cena(p.cena));
+  if (zla) return alert(`Popraw cenę produktu „${zla.nazwa}”. Musi być liczbą, np. 45 albo 45,50.`);
   const { teraz, zmienione, usuniete } = roznice();
   stan = 'zapis'; zlyKlucz = false; pasek();
   widok.inert = true;
@@ -255,22 +258,51 @@ function rysuj() {
 }
 
 function wProdukty() {
-  widok.innerHTML = `<section class="blok"><h1>Produkty</h1><p class="wsk">Kliknij produkt, żeby go zmienić. Nowy dodasz pierwszym kafelkiem.</p>
+  widok.innerHTML = `<section class="blok"><h1>Produkty</h1><div class="chipy" role="group" aria-label="Widok"><button data-widok="" aria-pressed="${!tabela}">Kafelki</button><button data-widok="1" aria-pressed="${tabela}">Tabela</button></div><p class="wsk">${tabela ? 'Wpisuj prosto w tabeli. Enter przechodzi do następnego produktu. Kliknij nazwę, żeby zmienić opis, zdjęcia i linki.' : 'Kliknij produkt, żeby go zmienić. Nowy dodasz pierwszym kafelkiem.'}</p>
 <div class="filtry"><label for="szukaj">Szukaj</label><input id="szukaj" type="search" value="${e(szukane)}" autocomplete="off">
-<div class="chipy" role="group" aria-label="Dział">${[{ id: '', nazwa: 'Wszystkie' }, ...dzialy].map(d => `<button data-filtr="${e(d.id)}" aria-pressed="${d.id === filtr}">${e(d.nazwa)}</button>`).join('')}</div></div>
-<ul class="siatka" id="lista"></ul><button class="btn mocny" id="wiecej" data-akcja="wiecej">Pokaż więcej</button></section>`;
+<div class="chipy" role="group" aria-label="Dział">${[{ id: '', nazwa: 'Wszystkie' }, ...dzialy].map(d => `<button data-filtr="${e(d.id)}" aria-pressed="${d.id === filtr}">${e(d.nazwa)}</button>`).join('')}</div>
+<label class="link"><span>Czego brakuje</span><select id="braki"></select></label></div>
+${tabela ? '<div id="hurt" class="rzad"></div>' : ''}<div id="lista"></div><button class="btn mocny" id="wiecej" data-akcja="wiecej">Pokaż więcej</button></section>`;
   lista();
 }
-function lista() {
+const BRAKI = { opis: ['Bez opisu', p => !p.opis], cena: ['Bez ceny', p => !p.cena], ...Object.fromEntries(Object.entries(CECHY).map(([k, n]) => [k, [`Brak: ${n.toLowerCase()}`, p => !p[k]]])), olx: ['Bez linku do OLX', p => !p.olx], allegro: ['Bez linku do Allegro', p => !p.allegro], zdjecia: ['Bez zdjęć', p => !p.zdjecia.length] };
+const POLA_TABELI = { cena: 'Cena, zł', ...CECHY };
+// Puste pola nie trafiają do pliku.
+const ustawPole = (p, k, v) => { if (v) p[k] = v; else delete p[k]; };
+const pasujace = () => {
   const slowa = norm(szukane).split(/\s+/).filter(Boolean).map(w => w.slice(0, Math.max(4, w.length - 2)));
+  return [...produkty].sort(kolejno).filter(p => (!filtr || p.dzial === filtr) && (!braki || BRAKI[braki][1](p)) && slowa.every(s => norm(`${p.nazwa} ${p.grupa} ${dzialy.find(d => d.id === p.dzial)?.nazwa || ''}`).includes(s)));
+};
+function wierszTabeli(p) {
+  const n = e(p.nazwa), s = e(p.slug);
+  return `<tr data-wiersz="${s}"><th scope="row"><button class="nazwa" data-produkt="${s}">${img(p.zdjecia[0], 'width="64" height="48"')}<span>${n}<small>${[p.opis ? '' : 'Bez opisu', p.ukryty ? 'Ukryty' : ''].filter(Boolean).join(', ')}</small></span></button></th>
+${Object.entries(POLA_TABELI).map(([k, l]) => `<td data-l="${l}"><input data-kom="${k}" value="${e(p[k])}" aria-label="${l}: ${n}"${k === 'cena' ? ` inputmode="decimal"${p.cena && !cena(p.cena) ? ' aria-invalid="true"' : ''}` : ''}></td>`).join('')}
+<td data-l="Dostępność"><select data-kom="dostepnosc" aria-label="Dostępność: ${n}">${Object.entries(DOSTEPNOSC).map(([k, t]) => `<option value="${k}"${k === (p.dostepnosc || '') ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
+<td data-l="Polecany"><input type="checkbox" data-kom="polecany" aria-label="Polecany: ${n}"${p.polecany ? ' checked' : ''}></td></tr>`;
+}
+function lista() {
+  const l = pasujace(), wybor = $('#hurt select')?.value || 'material', wpis = $('#hurt input')?.value || '';
+  $('#braki').innerHTML = `<option value="">Pokaż wszystkie</option>${Object.entries(BRAKI).map(([k, [n, f]]) => `<option value="${k}"${k === braki ? ' selected' : ''}>${n} (${produkty.filter(f).length})</option>`).join('')}`;
+  $('#wiecej').hidden = l.length <= limit;
+  if (!tabela) return kafelki(l);
+  $('#hurt').innerHTML = `<label class="link"><span>Uzupełnij puste pola</span><select>${Object.entries(CECHY).map(([k, n]) => `<option value="${k}"${k === wybor ? ' selected' : ''}>${n}</option>`).join('')}</select><input value="${e(wpis)}" placeholder="np. PLA" aria-label="Wartość do wpisania"></label><button class="btn maly" data-akcja="hurt">Wpisz w widocznych na liście</button>`;
+  $('#lista').innerHTML = `<p>Produkty na liście: ${l.length}</p>${l.length ? `<table class="tabela"><thead><tr><th scope="col">Produkt</th>${Object.values(POLA_TABELI).map(n => `<th scope="col">${n}</th>`).join('')}<th scope="col">Dostępność</th><th scope="col">Polecany</th></tr></thead><tbody>${l.slice(0, limit).map(wierszTabeli).join('')}</tbody></table>` : ''}`;
+}
+function hurt() {
+  const k = $('#hurt select').value, v = $('#hurt input').value.trim(), cel = pasujace().filter(p => !p[k]);
+  if (!v) return alert('Najpierw wpisz wartość.');
+  if (!cel.length) return alert('Wszystkie produkty na liście mają już to pole.');
+  if (!confirm(`Wpisać „${CECHY[k]}: ${v}” w ${cel.length} produktach z listy, które mają to pole puste?`)) return;
+  for (const p of cel) p[k] = v;
+  lista(); zmiana();
+}
+function kafelki(l) {
   const nd = id => dzialy.find(d => d.id === id)?.nazwa || 'Bez działu';
-  const l = [...produkty].sort(kolejno).filter(p => (!filtr || p.dzial === filtr) && slowa.every(s => norm(`${p.nazwa} ${p.grupa} ${nd(p.dzial)}`).includes(s)));
-  $('#lista').innerHTML = `<li><button class="dodaj" data-akcja="nowy"><b aria-hidden="true">+</b>Dodaj produkt</button></li>` + l.slice(0, limit).map(p => {
+  $('#lista').innerHTML = `<ul class="siatka"><li><button class="dodaj" data-akcja="nowy"><b aria-hidden="true">+</b>Dodaj produkt</button></li>` + l.slice(0, limit).map(p => {
     const brak = [!p.zdjecia.length && 'zdjęcia', !p.olx && !p.allegro && 'linku do oferty'].filter(Boolean);
     const zm = zapisane.get(`tresc/produkty/${p.slug}.json`) !== tekst((({ slug: _, ...r }) => r)(p));
     return `<li class="karta"><button class="foto" data-produkt="${e(p.slug)}">${zm ? '<b class="znak">Zmieniony</b>' : ''}${img(p.zdjecia[0], 'width="400" height="300"')}<h3>${e(p.nazwa)}</h3><p>${e(nd(p.dzial))}${p.ukryty ? '<br><strong>Ukryty na stronie</strong>' : ''}${cena(p.cena) ? `<br>${cena(p.cena)}` : ''}${brak.length ? `<br>Brakuje ${brak.join(' i ')}` : ''}</p></button></li>`;
-  }).join('');
-  $('#wiecej').hidden = l.length <= limit;
+  }).join('') + '</ul>';
 }
 
 /* Wybór celu linku: podstrona, dział, e-mail albo dowolny adres. */
@@ -293,7 +325,7 @@ const TYPY = {
   baner: ['Duży baner', 'Kolorowe tło, wielki nagłówek i zdjęcie', () => ({ typ: 'baner', tytul: 'Nowy nagłówek', tekst: '', zdjecie: '', przyciski: [] })],
   tekst: ['Tekst ze zdjęciem', 'Tytuł, treść, przyciski, zdjęcie obok', () => ({ typ: 'tekst', tytul: 'Nowy tytuł', tekst: '', zdjecie: '', kolor: false, przyciski: [] })],
   karty: ['Karty', 'Kilka zdjęć z podpisami, np. projekty lub realizacje', () => ({ typ: 'karty', tytul: 'Nowy tytuł', karty: [{ nazwa: 'Nowa karta', opis: '', zdjecie: '', link: '' }] })],
-  produkty: ['Wybrane produkty', 'Pierwsze produkty z katalogu lub działu', () => ({ typ: 'produkty', tytul: 'Polecane produkty', dzial: '', ile: 4 })],
+  produkty: ['Wybrane produkty', 'Polecane, z działu albo z całego katalogu', () => ({ typ: 'produkty', tytul: 'Polecane', dzial: POLECANE, ile: 4 })],
   galeria: ['Galeria zdjęć', 'Siatka zdjęć, które powiększają się po kliknięciu', () => ({ typ: 'galeria', tytul: 'Galeria', zdjecia: [] })],
   film: ['Film z YouTube', 'Wklejasz adres filmu, a on gra na stronie', () => ({ typ: 'film', tytul: 'Film', tekst: '', adres: '' })],
   pytania: ['Pytania i odpowiedzi', 'Rozwijana lista, np. o wysyłkę i zamówienia', () => ({ typ: 'pytania', tytul: 'Pytania i odpowiedzi', pytania: [{ pytanie: 'Nowe pytanie', odpowiedz: '' }] })],
@@ -306,7 +338,7 @@ const SEKCJE = {
   baner: s => `<section class="hero"><div>${pole(s + '.tytul', 'Duży nagłówek', 'h1')}${pole(s + '.tekst', 'Tekst pod nagłówkiem', 'p', true)}${guziki(s + '.przyciski')}</div>${foto(s + '.zdjecie')}</section>`,
   tekst: (s, b) => `<section class="blok${b.kolor ? ' kolor' : ''}"><div class="tekst zfoto"><div>${pole(s + '.tytul', 'Tytuł', 'h2')}${pole(s + '.tekst', 'Treść', 'p', true)}${guziki(s + '.przyciski')}${ptaszek(s + '.kolor', 'Kolorowe tło')}</div>${foto(s + '.zdjecie')}</div></section>`,
   karty: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł (może być pusty)', 'h2')}<ul class="projekty" style="margin-top:24px">${b.karty.map((k, i) => `<li>${foto(`${s}.karty.${i}.zdjecie`)}${pole(`${s}.karty.${i}.nazwa`, 'Nazwa', 'h3')}${pole(`${s}.karty.${i}.opis`, 'Opis', 'p', true)}${link(`${s}.karty.${i}.link`)}<div class="rzad">${przesun(`${s}.karty`, i, b.karty.length, k.nazwa)}${usun(`${s}.karty.${i}`)}</div></li>`).join('')}<li><button class="dodaj" data-dodaj="${s}.karty|karta"><b aria-hidden="true">+</b>Dodaj kartę</button></li></ul></section>`,
-  produkty: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<div class="rzad" style="margin:16px 0"><label class="link"><span>Skąd</span><select data-wybor="${s}.dzial"><option value="">Cały katalog</option>${dzialy.map(d => `<option value="${e(d.id)}"${d.id === b.dzial ? ' selected' : ''}>${e(d.nazwa)}</option>`).join('')}</select></label><label class="link"><span>Ile</span><select data-wybor="${s}.ile" data-liczba>${[4, 8, 12, 16].map(n => `<option${n === +b.ile ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><ul class="siatka">${[...produkty].sort(kolejno).filter(p => !b.dzial || p.dzial === b.dzial).slice(0, b.ile).map(p => `<li class="karta">${img(p.zdjecia[0])}<h3>${e(p.nazwa)}</h3></li>`).join('')}</ul></section>`,
+  produkty: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<div class="rzad" style="margin:16px 0"><label class="link"><span>Skąd</span><select data-wybor="${s}.dzial"><option value="">Cały katalog</option><option value="${POLECANE}"${b.dzial === POLECANE ? ' selected' : ''}>Produkty zaznaczone jako polecane</option>${dzialy.map(d => `<option value="${e(d.id)}"${d.id === b.dzial ? ' selected' : ''}>${e(d.nazwa)}</option>`).join('')}</select></label><label class="link"><span>Ile</span><select data-wybor="${s}.ile" data-liczba>${[4, 8, 12, 16].map(n => `<option${n === +b.ile ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><ul class="siatka">${doSekcji(b, [...produkty].sort(kolejno).filter(p => !p.ukryty)).map(p => `<li class="karta">${img(p.zdjecia[0])}<h3>${e(p.nazwa)}</h3></li>`).join('')}</ul></section>`,
   dzialy: s => `<section class="blok">${pole(s + '.tytul', 'Tytuł', 'h2')}<div style="margin-top:24px">${kafleDzialow()}</div></section>`,
   galeria: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł (może być pusty)', 'h2')}<ul class="fotki" style="margin-top:24px">${b.zdjecia.map((x, i) => `<li>${foto(`${s}.zdjecia.${i}.zdjecie`)}${pole(`${s}.zdjecia.${i}.podpis`, 'Podpis (opcjonalnie)')}<div class="rzad">${przesun(`${s}.zdjecia`, i, b.zdjecia.length, 'zdjęcie')}${usun(`${s}.zdjecia.${i}`)}</div></li>`).join('')}<li><button class="dodaj" data-wielefoto="${s}.zdjecia"><b aria-hidden="true">+</b>Dodaj zdjęcia</button></li></ul></section>`,
   film: (s, b) => `<section class="blok">${pole(s + '.tytul', 'Tytuł (może być pusty)', 'h2')}${pole(s + '.tekst', 'Opis (opcjonalnie)', 'p', true)}<div style="max-width:640px">${wejscie(s + '.adres', 'Adres filmu na YouTube')}<p class="${film(b.adres) ? '' : 'blad'}" data-film>${film(b.adres) ? 'Film rozpoznany.' : 'Wklej adres filmu. Bez niego sekcja nie pojawi się na stronie.'}</p></div></section>`,
@@ -377,10 +409,12 @@ function rysujOkno() {
 <label class="pole"><span>Link do Allegro Lokalnie</span><input data-p="allegro" inputmode="url" value="${e(P.allegro)}" placeholder="Wklej adres oferty"></label>
 <div class="dwa"><label class="pole"><span>Cena w zł (opcjonalnie)</span><input data-p="cena" inputmode="decimal" value="${e(P.cena)}" placeholder="np. 45 albo 45,50"></label>
 <label class="pole"><span>Dostępność</span><select data-p="dostepnosc">${Object.entries(DOSTEPNOSC).map(([k, n]) => `<option value="${k}"${k === (P.dostepnosc || '') ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+<div class="dwa">${Object.entries(CECHY).map(([k, n]) => `<label class="pole"><span>${n}</span><input data-p="${k}" value="${e(P[k])}" placeholder="${{ wymiary: 'np. 12 × 8 × 10 cm', skala: 'np. 28 mm', material: 'np. PLA' }[k]}"></label>`).join('')}</div>
 <div class="pole"><span>Etykieta na zdjęciu (opcjonalnie)</span><input data-p="etykieta" maxlength="24" aria-label="Etykieta na zdjęciu" value="${e(P.etykieta)}" placeholder="Wpisz własną albo wybierz poniżej"><div class="chipy" style="margin:0">${['Nowość', 'Bestseller', 'Promocja', 'Ostatnie sztuki'].map(x => `<button data-etykieta="${x}">${x}</button>`).join('')}<button data-etykieta="">Bez etykiety</button></div></div>
-<label class="ptaszek" style="margin-top:16px"><input type="checkbox" data-pukryty${P.ukryty ? ' checked' : ''}> Ukryj ten produkt na stronie</label>
+<label class="ptaszek" style="margin-top:16px"><input type="checkbox" data-pznak="polecany"${P.polecany ? ' checked' : ''}> Polecany (pokaż w sekcji polecanych)</label>
+<label class="ptaszek" style="margin-top:16px"><input type="checkbox" data-pznak="ukryty"${P.ukryty ? ' checked' : ''}> Ukryj ten produkt na stronie</label>
 <fieldset><legend>Dział</legend><div class="chipy">${dzialy.map(d => `<button data-dzial="${e(d.id)}" aria-pressed="${d.id === P.dzial}">${e(d.nazwa)}</button>`).join('')}</div></fieldset>
-<div class="pole"><span>Opis (opcjonalnie)</span><div class="bogate ramka" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Opis" data-pbogate="opis" data-pusty="Wymiary, skala, co jest w zestawie…">${formatuj(P.opis, linkEd)}</div></div>
+<div class="pole"><span>Opis (opcjonalnie)</span><div class="bogate ramka" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Opis" data-pbogate="opis" data-pusty="Do czego pasuje, co jest w zestawie, czy jest pomalowany…">${formatuj(P.opis, linkEd)}</div></div>
 <label class="pole"><span>Grupa w dziale (opcjonalnie)</span><input data-p="grupa" list="grupy" value="${e(P.grupa)}"><small>Produkty z tą samą grupą stoją razem pod wspólnym podtytułem, np. „Małe ruiny”.</small></label><datalist id="grupy">${grupy.map(g => `<option value="${e(g)}">`).join('')}</datalist>
 <div class="pole"><span>Miejsce na liście działu</span><div class="rzad" style="margin:0"><button class="btn maly" data-okno="poczatek">Na początek</button><button class="btn maly" data-okno="koniec">Na koniec</button></div></div>
 <div class="rzad" style="margin-top:36px">${przed ? '<button class="btn maly" data-okno="cofnij">Cofnij zmiany w tym produkcie</button>' : ''}<button class="btn maly" data-okno="powiel">Powiel produkt</button><button class="btn maly zle" data-okno="usun">Usuń produkt</button></div></div>`;
@@ -392,8 +426,8 @@ function zamknij() {
   if (!P.nazwa.trim()) return bladOkna('Wpisz nazwę produktu.');
   for (const [k, n] of [['olx', 'OLX'], ['allegro', 'Allegro Lokalnie']]) { const a = adres(P[k] || ''); if (a === null) return bladOkna(`Link do ${n} jest nieprawidłowy. Skopiuj cały adres oferty.`); P[k] = a; }
   if (P.cena && !cena(P.cena)) return bladOkna('Cena musi być liczbą, np. 45 albo 45,50.');
-  for (const k of ['cena', 'etykieta']) if (P[k]) P[k] = P[k].trim();
-  for (const k of ['cena', 'etykieta', 'dostepnosc', 'ukryty']) if (!P[k]) delete P[k];
+  for (const k of ['cena', 'etykieta', ...Object.keys(CECHY)]) ustawPole(P, k, (P[k] || '').trim());
+  for (const k of ['dostepnosc', 'ukryty', 'polecany']) ustawPole(P, k, P[k]);
   P.nazwa = P.nazwa.trim(); P.grupa = (P.grupa || '').trim();
   if (P.nowy) { delete P.nowy; const s = slug(P.nazwa); let k = s; for (let i = 2; produkty.some(p => p !== P && p.slug === k) || zapisane.has(`tresc/produkty/${k}.json`); i++) k = `${s}-${i}`; P.slug = k; }
   schowaj();
@@ -408,7 +442,7 @@ okno.addEventListener('cancel', ev => { if (ev.target === okno && P) { ev.preven
 okno.addEventListener('input', ev => { const t = ev.target, k = t.dataset.p;
   if (k) P[k] = t.value;
   if (t.dataset.pbogate) { P[t.dataset.pbogate] = odczytaj(t); if (!P[t.dataset.pbogate]) t.textContent = ''; }
-  if (t.hasAttribute('data-pukryty')) P.ukryty = t.checked;
+  if (t.dataset.pznak) P[t.dataset.pznak] = t.checked;
 });
 okno.addEventListener('click', async ev => {
   const wersja = ev.target.closest('[data-wersja]')?.dataset.wersja; if (wersja) return wczytajWersje(wersja);
@@ -462,6 +496,12 @@ for (const t of ['dragover', 'drop']) window.addEventListener(t, ev => ev.preven
 /* ---------- Zdarzenia strony ---------- */
 document.addEventListener('input', ev => {
   const t = ev.target;
+  if (t.dataset.kom) {
+    const p = produkty.find(x => x.slug === t.closest('[data-wiersz]').dataset.wiersz), k = t.dataset.kom;
+    ustawPole(p, k, t.type === 'checkbox' ? t.checked : t.value.trim());
+    if (k === 'cena') t.toggleAttribute('aria-invalid', !!p.cena && !cena(p.cena));
+    return zmiana();
+  }
   if (t.id === 'szukaj') { szukane = t.value; limit = 24; return lista(); }
   if (t.dataset.pole && t.classList.contains('bogate')) { const v = odczytaj(t); wstaw(t.dataset.pole, v); if (!v) t.textContent = ''; zmiana(); }
   else if (t.dataset.pole) { const v = t.innerText.replace(/\r/g, '').replace(/\n$/, ''); wstaw(t.dataset.pole, v.replace(/\s*\n\s*/g, ' ')); if (!v.trim()) t.textContent = ''; zmiana(); }
@@ -469,11 +509,16 @@ document.addEventListener('input', ev => {
   if (t.dataset.ptaszek) { wstaw(t.dataset.ptaszek, t.checked); if (/kolor$/.test(t.dataset.ptaszek)) t.closest('.blok').classList.toggle('kolor', t.checked); zmiana(); }
 });
 document.addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && ev.target.dataset?.kom && ev.target.tagName === 'INPUT') {
+    ev.preventDefault();
+    return $(`[data-kom=${ev.target.dataset.kom}]`, ev.target.closest('tr')[ev.shiftKey ? 'previousElementSibling' : 'nextElementSibling'] || document.createElement('tr'))?.focus();
+  }
   const k = ev.key.toLowerCase();
   // W polach działa cofanie przeglądarki, poza nimi cofanie edytora.
   if ((ev.ctrlKey || ev.metaKey) && !okno.open && zapisane && (k === 'z' || k === 'y') && !ev.target.isContentEditable && !/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) { ev.preventDefault(); return k === 'y' || ev.shiftKey ? skok(naprzod, wstecz) : skok(wstecz, naprzod); } if (ev.key === 'Enter' && ev.target.dataset?.pole && !ev.target.hasAttribute('data-wiele')) { ev.preventDefault(); ev.target.blur(); } });
 document.addEventListener('change', ev => {
   const t = ev.target, { link: l, adres: a, wybor: w } = t.dataset;
+  if (t.id === 'braki') { braki = t.value; limit = 24; return lista(); }
   if (l) {
     const pole = t.parentElement.querySelector('input');
     pole.hidden = t.value !== '*';
@@ -495,6 +540,7 @@ document.addEventListener('click', ev => {
   if (!zapisane && !d.akcja) return;
   if (d.zakladka) { zakladka = d.zakladka; rysuj(); scrollTo(0, 0); }
   else if (d.filtr !== undefined) { filtr = d.filtr; limit = 24; $$('[data-filtr]').forEach(x => x.setAttribute('aria-pressed', x === b)); lista(); }
+  else if (d.widok !== undefined) { tabela = !!d.widok; localStorage.setItem('id3dfix-tabela', tabela ? '1' : ''); limit = 24; rysuj(); }
   else if (d.produkt) otworz(d.produkt);
   else if (d.foto) podmien(d.foto.startsWith('dzialy') ? 'dzial-' + wez(d.foto.replace(/zdjecie$/, 'nazwa')) : d.foto === 'ust.logo' ? 'logo' : strony[nrStrony].id || 'glowna', z => wstaw(d.foto, z));
   else if (d.bezfoto) { wstaw(d.bezfoto, ''); rysuj(); zmiana(); }
@@ -519,6 +565,7 @@ document.addEventListener('click', ev => {
     if (confirm(`Usunąć ${opis}?`)) { const [x] = l.splice(i, 1); if (k[0] === 'dzialy') odlacz(`/${x.id}/`); rysuj(); zmiana(); }
   }
   else switch (d.akcja) {
+    case 'hurt': return hurt();
     case 'wiecej': limit += 24; return lista();
     case 'nowy': {
       const p = { nazwa: '', dzial: filtr || dzialy[0]?.id || '', grupa: '', opis: '', zdjecia: [], olx: '', allegro: '', kolejnosc: 0, slug: 'nowy-' + crypto.randomUUID(), nowy: true };
