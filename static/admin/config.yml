@@ -1,0 +1,91 @@
+backend:
+  name: github
+  repo: RafliXXX/id3dfix-strona
+  branch: main
+  auth_methods: [token]
+media_folder: static/zdjecia
+public_folder: /zdjecia
+media_libraries:
+  all:
+    transformations:
+      raster_image: { format: webp, quality: 78, width: 1200, height: 1200 }
+slug: { encoding: ascii, clean_accents: true }
+collections:
+  - name: produkty
+    label: Produkty
+    label_singular: Produkt
+    folder: tresc/produkty
+    create: true
+    extension: json
+    format: json
+    slug: '{{nazwa}}'
+    identifier_field: nazwa
+    summary: '{{nazwa}}'
+    sortable_fields: [kolejnosc, nazwa]
+    view_groups:
+      - { label: Dział, field: dzial }
+    fields:
+      - { name: nazwa, label: Nazwa, widget: string }
+      - name: dzial
+        label: Dział
+        widget: relation
+        collection: _singletons
+        file: dzialy
+        value_field: dzialy.*.id
+        display_fields: [dzialy.*.nazwa]
+        search_fields: [dzialy.*.nazwa]
+      - { name: grupa, label: Podtytuł w dziale, widget: string, required: false, hint: 'Np. „Małe ruiny”. Produkty z tym samym podtytułem stoją razem.' }
+      - { name: opis, label: Opis, widget: text, required: false }
+      - { name: zdjecia, label: Zdjęcia, widget: image, multiple: true, required: false, hint: Pierwsze zdjęcie jest na karcie produktu. }
+      - { name: olx, label: Link do OLX, widget: string, required: false, pattern: ['^https://.+', 'Wklej pełny adres zaczynający się od https://'] }
+      - { name: allegro, label: Link do Allegro Lokalnie, widget: string, required: false, pattern: ['^https://.+', 'Wklej pełny adres zaczynający się od https://'] }
+      - { name: kolejnosc, label: Kolejność, widget: number, value_type: int, default: 0, required: false, hint: Mniejsza liczba oznacza wyżej na liście. }
+singletons:
+  - name: ustawienia
+    label: Strona główna i kontakt
+    file: tresc/ustawienia.json
+    fields:
+      - { name: nazwa, label: Nazwa strony, widget: string }
+      - { name: opis, label: Opis dla wyszukiwarki, widget: text }
+      - { name: naglowek, label: Duży nagłówek, widget: string }
+      - { name: wstep, label: Tekst pod nagłówkiem, widget: text }
+      - { name: zdjecie_glowne, label: Zdjęcie główne, widget: image, hint: Najlepiej wygląda zdjęcie na białym tle. }
+      - { name: pasek_tekst, label: Pasek u góry, widget: string, required: false, hint: Puste pole ukrywa pasek. }
+      - { name: pasek_przycisk, label: Tekst linku na pasku, widget: string, required: false }
+      - { name: pasek_link, label: Adres linku na pasku, widget: string, required: false }
+      - { name: zamow_tytul, label: Zamówienia – tytuł, widget: string }
+      - { name: zamow_tekst, label: Zamówienia – tekst, widget: text }
+      - { name: email, label: E-mail, widget: string }
+      - { name: youtube, label: YouTube, widget: string, required: false }
+      - { name: tiktok, label: TikTok, widget: string, required: false }
+      - { name: facebook, label: Facebook, widget: string, required: false }
+  - name: dzialy
+    label: Działy
+    file: tresc/dzialy.json
+    fields:
+      - name: dzialy
+        label: Działy
+        label_singular: Dział
+        widget: list
+        summary: '{{nazwa}}'
+        fields:
+          - { name: nazwa, label: Nazwa, widget: string }
+          - { name: id, label: Adres działu, widget: string, pattern: ['^[a-z0-9-]+$', 'Tylko małe litery bez polskich znaków, cyfry i myślniki'], hint: 'Np. „lost-city”. Po zmianie trzeba ponownie wybrać dział w jego produktach.' }
+          - { name: opis, label: Krótki opis, widget: string, required: false }
+          - { name: zdjecie, label: Zdjęcie, widget: image, required: false }
+  - name: glosowanie
+    label: Głosowanie
+    file: tresc/glosowanie.json
+    fields:
+      - { name: tytul, label: Tytuł, widget: string }
+      - { name: wstep, label: Wstęp, widget: text }
+      - { name: formularz, label: Link do formularza Google, widget: string, required: false }
+      - name: projekty
+        label: Projekty
+        label_singular: Projekt
+        widget: list
+        summary: '{{nazwa}}'
+        fields:
+          - { name: nazwa, label: Nazwa, widget: string }
+          - { name: opis, label: Opis, widget: text, required: false }
+          - { name: zdjecie, label: Zdjęcie, widget: image, required: false }

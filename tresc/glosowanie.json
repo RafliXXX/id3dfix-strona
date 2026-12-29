@@ -1,0 +1,9 @@
+{
+  "tytul": "Co wydrukować następne?",
+  "wstep": "Projekt, który zbierze ponad 20 głosów na tak, wystawię na OLX i Allegro Lokalnie.",
+  "formularz": "https://docs.google.com/forms/d/e/1FAIpQLSeweMzaM4Ib5uDdXdGKKvJZYbeVPHfBqY0I3yRmk_8WbTZdqw/viewform",
+  "projekty": [
+    { "nazwa": "Bunkier Filia Ferrum", "opis": "Dwa rodzaje bunkrów: z wyrzutnią rakiet i bez.\nWymiary bez wyrzutni: 186 × 189 × 105 mm.\nZ wyrzutnią zmienia się tylko wysokość: około 152 mm.", "zdjecie": "/zdjecia/glosowanie-bunkier.webp" },
+    { "nazwa": "Eastlingham: podstawowy zestaw wioski chłopskiej", "opis": "Domki większe i mniejsze, palisady itp.", "zdjecie": "/zdjecia/glosowanie-eastlingham.webp" }
+  ]
+}
