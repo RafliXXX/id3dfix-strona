@@ -9,6 +9,7 @@ const tekst = o => JSON.stringify(o, null, 2) + '\n';
 const widok = $('#widok'), dol = $('#dol'), okno = $('#okno'), plik = $('#plik');
 
 let token = localStorage.getItem(KLUCZ), glowa, zapisane, zdjeciaRepo;
+let zlyKlucz = false;                      // zapis odrzucony z powodu klucza
 let ust, dzialy, strony, produkty;          // edytowana treść
 let zakladka = 'produkty', nrStrony = 0, filtr = '', szukane = '', limit = 24, stan = '';
 const nowe = new Map();                    // ścieżka zdjęcia -> { blob, url }
@@ -20,12 +21,12 @@ async function api(query, variables) {
   try {
     r = await fetch('https://api.github.com/graphql', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ query, variables }) });
   } catch { throw new Blad('Brak połączenia z internetem. Spróbuj ponownie za chwilę.'); }
-  if (r.status === 401) { localStorage.removeItem(KLUCZ); token = null; throw new Blad('Klucz jest nieprawidłowy albo stracił ważność. Utwórz nowy.'); }
+  if (r.status === 401) { localStorage.removeItem(KLUCZ); token = null; throw new Blad('Klucz jest nieprawidłowy albo stracił ważność. Podaj nowy.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.errors) {
     const m = j.errors?.[0]?.message || j.message || `kod ${r.status}`;
     if (/expected.*(oid|head)|STALE/i.test(m + j.errors?.[0]?.type)) throw new Blad('Strona została w międzyczasie zmieniona w innym miejscu. Odśwież edytor i wprowadź zmiany ponownie.');
-    if (/not accessible|permission|FORBIDDEN/i.test(m)) throw new Blad('Ten klucz nie pozwala zapisywać. Utwórz nowy z uprawnieniem Contents: Read and write.');
+    if (/not accessible|permission|FORBIDDEN/i.test(m)) { zlyKlucz = true; throw new Blad('Ten klucz pozwala tylko czytać. W GitHubie nadaj mu uprawnienie Contents: Read and write dla id3dfix-strona i spróbuj ponownie albo podaj inny klucz.'); };
     throw new Blad(`GitHub odpowiedział błędem: ${m}`);
   }
   return j.data;
@@ -64,7 +65,7 @@ const b64 = blob => new Promise((ok, zle) => { const r = new FileReader(); r.onl
 
 async function opublikuj() {
   const { teraz, zmienione, usuniete } = roznice();
-  stan = 'zapis'; pasek();
+  stan = 'zapis'; zlyKlucz = false; pasek();
   widok.inert = true;
   try {
     const potrzebne = uzyte(teraz), dawne = uzyte(zapisane);
@@ -79,7 +80,8 @@ async function opublikuj() {
     for (const z of potrzebne) if (nowe.has(z)) zdjeciaRepo.add(z);
     for (const z of zbedne) zdjeciaRepo.delete(z);
     stan = 'budowa'; czekaj(glowa);
-  } catch (b) { stan = b instanceof Blad ? b.message : `Nie udało się opublikować: ${b.message}`; if (!token) return logowanie(stan); }
+  } catch (b) { stan = b instanceof Blad ? b.message : `Nie udało się opublikować: ${b.message}`;
+    if (!token) { zlyKlucz = true; oknoKlucza(stan); } }
   finally { widok.inert = false; pasek(); }
 }
 async function czekaj(oid) {
@@ -96,7 +98,7 @@ function pasek() {
   const inne = { zapis: 'Zapisuję zmiany…', budowa: 'Zapisane. Strona odświeża się, to potrwa około minuty…', gotowe: 'Gotowe. Zmiany są widoczne na stronie.' };
   dol.hidden = !n && !stan;
   const info = inne[stan] && (!n || stan === 'zapis') ? inne[stan] : stan && !inne[stan] ? stan : `Niezapisane zmiany: ${n}`;
-  dol.innerHTML = `<span>${e(info)}</span><div class="rzad" style="margin:0">${stan === 'gotowe' && !n ? '<a class="btn glowny" href="../" target="_blank">Zobacz stronę</a>' : ''}${n && stan !== 'zapis' ? '<button class="btn" data-akcja="odrzuc">Odrzuć zmiany</button><button class="btn glowny" data-akcja="publikuj">Opublikuj na stronie</button>' : ''}</div>`;
+  dol.innerHTML = `<span>${e(info)}</span><div class="rzad" style="margin:0">${stan === 'gotowe' && !n ? '<a class="btn glowny" href="../" target="_blank">Zobacz stronę</a>' : ''}${zlyKlucz ? '<button class="btn" data-akcja="klucz">Zmień klucz</button>' : ''}${n && stan !== 'zapis' ? '<button class="btn" data-akcja="odrzuc">Odrzuć zmiany</button><button class="btn glowny" data-akcja="publikuj">Opublikuj na stronie</button>' : ''}</div>`;
 }
 const zmiana = () => { if (stan !== 'budowa' && stan !== 'zapis') stan = ''; pasek(); };
 
@@ -225,7 +227,7 @@ function wUstawienia() {
 <div><h2>Wygląd</h2><div class="pole"><span>Logo</span><div class="logopole"><img src="${ust.logo ? e(src(ust.logo)) : '../logo.webp'}" data-z="${e(ust.logo)}" alt="Obecne logo"></div><small>Najlepiej plik PNG z przezroczystym tłem, bo logo stoi na ciemnym pasku.</small><div class="rzad" style="margin:0"><button class="btn maly" data-foto="ust.logo">Zmień logo</button>${ust.logo ? '<button class="btn maly" data-bezfoto="ust.logo">Przywróć pierwotne</button>' : ''}</div></div>
 ${k('ust.kolor_glowny', 'Kolor główny')}${k('ust.kolor_tla', 'Kolor paska i ramek')}<div class="rzad"><button class="btn maly" data-akcja="kolory">Przywróć pierwotne kolory</button></div></div>
 <div><h2>Kontakt i Google</h2>${wejscie('ust.email', 'E-mail')}${wejscie('ust.nazwa', 'Nazwa strony', 'Widoczna w stopce, na karcie przeglądarki i w Google.')}${wejscie('ust.opis', 'Opis w wynikach Google')}${wejscie('ust.stopka_tekst', 'Dodatkowy tekst w stopce', 'Np. miejscowość albo godziny kontaktu.')}</div>
-<div><h2>Teksty w katalogu</h2>${wejscie('ust.katalog_tytul', 'Tytuł katalogu')}${wejscie('ust.oferta_tekst', 'Tekst na stronie produktu')}${wejscie('ust.oferta_przycisk', 'Przycisk maila na stronie produktu', 'Puste pole ukrywa przycisk.')}</div></div>
+<div><h2>Teksty w katalogu</h2>${wejscie('ust.katalog_tytul', 'Tytuł katalogu')}${wejscie('ust.oferta_tekst', 'Tekst na stronie produktu')}${wejscie('ust.oferta_przycisk', 'Przycisk maila na stronie produktu', 'Puste pole ukrywa przycisk.')}<h2 style="margin-top:44px">Dostęp</h2><div class="rzad"><button class="btn maly" data-akcja="klucz">Zmień klucz lub wyloguj</button></div></div></div>
 <h2 style="margin:56px 0 0">Ramka kontaktowa</h2><p>Stoi pod katalogiem i działami. Wyczyść oba teksty, żeby ją ukryć.</p></section>${ramka()}`;
 }
 function barwy() {
@@ -287,6 +289,11 @@ okno.addEventListener('click', async ev => {
   if (ev.target === okno) return P ? zamknij() : okno.close();
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.okno === 'zamknij') return okno.close();
+  if (b.dataset.okno === 'wyloguj') {
+    const r = roznice();
+    if ((r.zmienione.length || r.usuniete.length) && !confirm('Masz niezapisane zmiany. Wylogować się i je stracić?')) return;
+    localStorage.removeItem(KLUCZ); token = null; zlyKlucz = false; stan = ''; okno.close(); return logowanie();
+  }
   if (b.dataset.typ) { okno.close(); strony[nrStrony].bloki.splice(+b.dataset.miejsce, 0, TYPY[b.dataset.typ][2]()); rysuj(); $$('.sekcja')[+b.dataset.miejsce].scrollIntoView({ block: 'center' }); return zmiana(); }
   if (b.dataset.dzial) { P.dzial = b.dataset.dzial; $$('[data-dzial]', okno).forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
   if (b.dataset.zdj) {
@@ -396,6 +403,7 @@ document.addEventListener('click', ev => {
       if (!confirm(`Usunąć stronę „${st.nazwa}”? Znikną też prowadzące do niej zakładki i przyciski, a wiadomości z linkiem do niej zostaną ukryte.`)) return;
       strony.splice(nrStrony, 1); odlacz(`/${st.id}/`); nrStrony = 0; rysuj(); return zmiana();
     }
+    case 'klucz': return oknoKlucza();
     case 'kolory': ust.kolor_glowny = '#f08a1c'; ust.kolor_tla = '#dfe8e3'; rysuj(); return zmiana();
     case 'publikuj': {
       const puste = [[ust.email, 'e-mail (Ustawienia)'], [ust.nazwa, 'nazwa strony (Ustawienia)'], ...dzialy.map(x => [x.nazwa, 'nazwa działu']), ...ust.menu.map(x => [x.tekst, 'nazwa zakładki w menu'])].find(([v]) => !String(v || '').trim());
@@ -407,11 +415,21 @@ document.addEventListener('click', ev => {
 addEventListener('beforeunload', ev => { if (zapisane && token) { const r = roznice(); if (r.zmienione.length || r.usuniete.length || okno.open) ev.preventDefault(); } });
 
 /* ---------- Logowanie ---------- */
+// Zmiana klucza w trakcie pracy: nie rusza niezapisanych zmian.
+function oknoKlucza(info = '') {
+  P = null;
+  okno.innerHTML = `<div class="gora"><h2 id="okno-tytul">Klucz dostępu</h2><button class="btn" data-okno="zamknij">Zamknij</button></div><div class="tresc logowanie"><p class="blad" role="alert">${e(info)}</p><p>Wklej nowy klucz z GitHuba. Niezapisane zmiany zostaną.</p>
+<form><label for="klucz"><strong>Nowy klucz (token)</strong></label><input id="klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn mocny">Zapisz klucz</button></form>${INSTRUKCJA}
+<h2 style="margin-top:36px">Wylogowanie</h2><p>Usuwa klucz z tej przeglądarki. Zrób to na cudzym urządzeniu.</p><div class="rzad"><button class="btn maly zle" data-okno="wyloguj">Wyloguj</button></div></div>`;
+  if (!okno.open) okno.showModal();
+  $('form', okno).addEventListener('submit', ev => { ev.preventDefault(); token = $('#klucz', okno).value.trim(); localStorage.setItem(KLUCZ, token); zlyKlucz = false; stan = ''; okno.close(); pasek(); });
+}
+const INSTRUKCJA = `<h2 style="margin-top:44px">Nie masz klucza?</h2><ol><li><a href="https://github.com/settings/personal-access-tokens/new?name=Panel+id3dfix&contents=write" target="_blank" rel="noopener">Otwórz formularz na GitHubie</a>.</li><li>W „Expiration” wybierz, jak długo ma działać, np. rok.</li><li>W „Repository access” zaznacz „Only select repositories” i wybierz <strong>id3dfix-strona</strong>. Opcja „Public repositories” nie pozwala zapisywać.</li><li>W „Permissions” ustaw „Contents” na <strong>Read and write</strong>.</li><li>Kliknij „Generate token”, skopiuj klucz i wklej go powyżej.</li></ol><p>Klucz działa jak hasło. Nie wysyłaj go nikomu.</p>`;
 function logowanie(blad = '') {
   $('#zakladki').hidden = true; dol.hidden = true; zapisane = null;
   widok.innerHTML = `<section class="blok logowanie"><h1>Edycja strony</h1><p class="lead">Zaloguj się kluczem z GitHuba. Robisz to raz na danym urządzeniu.</p>
 <form><p class="blad" role="alert">${e(blad)}</p><label for="klucz"><strong>Klucz (token)</strong></label><input id="klucz" type="password" autocomplete="current-password" placeholder="github_pat_…" required><button class="btn mocny">Zaloguj się</button></form>
-<h2 style="margin-top:44px">Nie masz klucza?</h2><ol><li><a href="https://github.com/settings/personal-access-tokens/new?name=Panel+id3dfix&contents=write" target="_blank" rel="noopener">Otwórz formularz na GitHubie</a>.</li><li>W „Expiration” wybierz, jak długo ma działać, np. rok.</li><li>W „Repository access” zaznacz „Only select repositories” i wybierz <strong>id3dfix-strona</strong>.</li><li>Kliknij „Generate token”, skopiuj klucz i wklej go powyżej.</li></ol><p>Klucz działa jak hasło. Nie wysyłaj go nikomu.</p></section>`;
+${INSTRUKCJA}</section>`;
   $('form', widok).addEventListener('submit', ev => { ev.preventDefault(); token = $('#klucz').value.trim(); start(); });
 }
 async function start() {
