@@ -31,5 +31,5 @@ fieldset{border:0;padding:0;margin:22px 0 0}fieldset .chipy{margin:8px 0 0}
 .zdjecia .ciagniete{opacity:.4}.zdjecia.nad,.dodaj.nad{outline:3px solid #0b5fc4}
 #dol{position:fixed;inset:auto 0 0;z-index:5;background:var(--ciemny);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;padding:14px max(16px,4vw)}
 #dol[hidden]{display:none}#dol .btn{border-color:#8b9093;color:#fff}#dol .glowny{background:var(--pom);border-color:var(--pom);color:var(--ciemny)}#dol .btn:disabled{opacity:.5;cursor:default}
-.logowanie{max-width:640px}.logowanie ol{padding-left:22px;display:grid;gap:10px;margin:20px 0}.logowanie form{display:grid;gap:12px}
+.logowanie>*{max-width:640px}.logowanie ol{padding-left:22px;display:grid;gap:10px;margin:20px 0}.logowanie form{display:grid;gap:12px}
 @media(max-width:640px){.zdjecia{grid-template-columns:1fr 1fr}#dol .btn{flex:1}}
