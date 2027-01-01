@@ -1,10 +1,40 @@
 {
   "dzialy": [
-    { "id": "domki", "nazwa": "Domki i pomieszczenia", "opis": "Wiejskie chaty, domki bagienne, wiatrak i wieża.", "zdjecie": "/zdjecia/opuszczony-wiejski-domek-1.webp" },
-    { "id": "lost-city", "nazwa": "Lost City", "opis": "Ruiny, wzgórza, mury i drogi zaginionego miasta.", "zdjecie": "/zdjecia/duza-ruina-1-1.webp" },
-    { "id": "sci-fi", "nazwa": "Sci-fi i wargaming", "opis": "Bunkry, fortyfikacje, drop pody, klify i kratery.", "zdjecie": "/zdjecia/drop-pod-marines-1.webp" },
-    { "id": "gotyckie", "nazwa": "Gotyckie", "opis": "Ruiny opactwa i fasada.", "zdjecie": "/zdjecia/gotycka-fasada-1.webp" },
-    { "id": "sceneria", "nazwa": "Sceneria i dodatki", "opis": "Skałki, drzewa, krzewy, kamienne murki i portale.", "zdjecie": "/zdjecia/zestaw-pionowych-skalek-1.webp" },
-    { "id": "rolery", "nazwa": "Rolery teksturowe", "opis": "Wałki do odciskania wzorów na podłożach i ścianach.", "zdjecie": "/zdjecia/rolery-3-1.webp" }
+    {
+      "id": "domki",
+      "nazwa": "Domki i pomieszczenia",
+      "opis": "Wiejskie chaty, domki bagienne, wiatrak i wieża.",
+      "zdjecie": "/zdjecia/opuszczony-wiejski-domek-1.webp"
+    },
+    {
+      "id": "lost-city",
+      "nazwa": "Lost City",
+      "opis": "Ruiny, wzgórza, mury i drogi zaginionego miasta.",
+      "zdjecie": "/zdjecia/duza-ruina-1-1.webp"
+    },
+    {
+      "id": "sci-fi",
+      "nazwa": "Sci-fi i wargaming",
+      "opis": "Bunkry, fortyfikacje, drop pody, klify i kratery.",
+      "zdjecie": ""
+    },
+    {
+      "id": "gotyckie",
+      "nazwa": "Gotyckie",
+      "opis": "Ruiny opactwa i fasada.",
+      "zdjecie": "/zdjecia/gotycka-fasada-1.webp"
+    },
+    {
+      "id": "sceneria",
+      "nazwa": "Sceneria i dodatki",
+      "opis": "Skałki, drzewa, krzewy, kamienne murki i portale.",
+      "zdjecie": "/zdjecia/zestaw-pionowych-skalek-1.webp"
+    },
+    {
+      "id": "rolery",
+      "nazwa": "Rolery teksturowe",
+      "opis": "Wałki do odciskania wzorów na podłożach i ścianach.",
+      "zdjecie": "/zdjecia/rolery-3-1.webp"
+    }
   ]
 }
