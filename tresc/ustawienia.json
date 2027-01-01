@@ -4,14 +4,7 @@
   "logo": "",
   "kolor_glowny": "#f08a1c",
   "kolor_tla": "#dfe8e3",
-  "wiadomosci": [
-    {
-      "tekst": "Zagłosuj na kolejne projekty!",
-      "przycisk": "Głosuj",
-      "link": "",
-      "widoczna": false
-    }
-  ],
+  "wiadomosci": [],
   "menu": [
     {
       "tekst": "Katalog",
